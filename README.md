@@ -37,3 +37,42 @@ Les segments verticaux doivent etre echantillonnes en cartesien, pas interpoles
 en espace articulaire, sinon la descente arrive en diagonale sur l'objet.
 
 Analyse complete : document "Banc MuJoCo, etat et reprise" dans le projet.
+
+## Installation sur une autre machine
+
+Le depot ne contient pas les meshes du G1. Ils viennent de mujoco_menagerie et sont
+references par un lien symbolique `assets` que chaque machine cree elle-meme.
+
+Reference : Ubuntu 22.04, Python 3.10, MuJoCo 3.3.7.
+
+    git clone https://github.com/ESME-ADOPT-AI-HACKATHON/PC-simu.git
+    cd PC-simu
+    python3 -m venv .venv
+    source .venv/bin/activate
+    pip install mujoco==3.3.7 numpy
+    git clone https://github.com/google-deepmind/mujoco_menagerie.git ../mujoco_menagerie
+    ln -s "$(cd ../mujoco_menagerie/unitree_g1/assets && pwd)" assets
+    python3 build_scene.py
+    python3 tars.py
+
+`build_scene.py` regenere plateau.xml, ceinture.xml, objets.xml et canettes.xml, puis
+recale la keyframe. A relancer apres toute modification de config.py.
+
+### Verifier l'installation
+
+    python3 -c "import mujoco; print(mujoco.__version__)"
+    ls -l assets/
+
+Le second doit lister les .stl du G1. Si le lien pointe dans le vide, le chargement de
+g1_tars.xml echoue sur un mesh introuvable.
+
+### Windows
+
+Passer par WSL2 sous Ubuntu 22.04. Le viewer s'ouvre via WSLg sur Windows 11. Sans
+serveur graphique, `python3 tars.py` tourne quand meme et affiche la table de resultats :
+seule l'option `--vue` a besoin de l'affichage.
+
+### macOS Apple Silicon
+
+MuJoCo fonctionne. Les scripts qui ouvrent une fenetre doivent etre lances avec
+`mjpython` au lieu de `python3`, c'est une contrainte de MuJoCo sur macOS.

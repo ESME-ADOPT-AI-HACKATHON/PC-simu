@@ -28,3 +28,4 @@ make_tcp.py
 gen_plateau.py
 fixer.py
 fix_hanche.py
+.venv/
