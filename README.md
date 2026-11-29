@@ -76,3 +76,9 @@ seule l'option `--vue` a besoin de l'affichage.
 
 MuJoCo fonctionne. Les scripts qui ouvrent une fenetre doivent etre lances avec
 `mjpython` au lieu de `python3`, c'est une contrainte de MuJoCo sur macOS.
+
+### Dependance optionnelle
+
+`ikmink.py` est une variante du solveur d'IK basee sur la bibliotheque mink. Elle n'est
+pas utilisee par `tars.py` et n'est pas necessaire pour faire tourner le banc. Pour
+l'essayer : `pip install mink`.
