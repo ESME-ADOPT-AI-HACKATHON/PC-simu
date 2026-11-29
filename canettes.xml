@@ -1,0 +1,17 @@
+<mujoco model="canettes">
+  <body name="canette_1" pos="-0.1450 -0.0940 0.8275">
+    <freejoint name="canette_1_free"/>
+    <geom name="canette_1_g" type="cylinder" size="0.033 0.0575" mass="0.33" rgba="0.80 0.75 0.20 1"
+          condim="4" friction="1.0 0.02 0.001"/>
+  </body>
+  <body name="canette_2" pos="-0.1450 0.0000 0.8275">
+    <freejoint name="canette_2_free"/>
+    <geom name="canette_2_g" type="cylinder" size="0.033 0.0575" mass="0.33" rgba="0.80 0.75 0.20 1"
+          condim="4" friction="1.0 0.02 0.001"/>
+  </body>
+  <body name="canette_3" pos="-0.1450 0.0940 0.8275">
+    <freejoint name="canette_3_free"/>
+    <geom name="canette_3_g" type="cylinder" size="0.033 0.0575" mass="0.33" rgba="0.80 0.75 0.20 1"
+          condim="4" friction="1.0 0.02 0.001"/>
+  </body>
+</mujoco>

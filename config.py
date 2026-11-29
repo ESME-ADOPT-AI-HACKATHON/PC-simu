@@ -1,0 +1,52 @@
+# Banc T.A.R.S.-Med : toutes les cotes du materiel se reglent ici.
+# Repere plateau et ceinture : celui de leur corps parent (torse, bassin).
+
+PLATEAU = dict(pos=(0.20, 0.0, -0.13), hx=0.12, hy=0.20,
+               rebord=0.015, paroi=0.005, densite=600)
+
+CEINTURE = dict(pos=(-0.145, 0.0, 0.015), demi=0.038, prof=0.040,
+                paroi=0.004, ys=(-0.094, 0.0, 0.094), densite=500)
+
+# L'ordre fixe l'ordre des degres de liberte dans la keyframe. Ajouter a la fin.
+# diam = diametre de prehension, sert a choisir le taux de fermeture des doigts.
+OBJETS = [
+    dict(nom="bistouri", comp="comp_1", forme="box", dims=(0.075, 0.0075, 0.005),
+         diam=0.015, masse=0.030, rgba="0.85 0.86 0.90 1"),
+    dict(nom="gaze", comp="comp_4", forme="box", dims=(0.050, 0.040, 0.008),
+         diam=0.016, masse=0.020, rgba="0.95 0.95 0.90 1"),
+    dict(nom="garrot", comp="comp_3", forme="cylinder", dims=(0.025, 0.020),
+         diam=0.050, masse=0.080, rgba="0.80 0.20 0.20 1"),
+    dict(nom="flacon", comp="comp_2", forme="cylinder", dims=(0.018, 0.045),
+         diam=0.036, masse=0.120, rgba="0.40 0.70 0.90 1"),
+]
+
+CANETTES = dict(n=3, r=0.033, demi_h=0.0575, masse=0.330, rgba="0.80 0.75 0.20 1")
+
+PRISE = dict(dzg=0.03, marge=0.008, serrage=0.10, contact="renforce",
+             deport=0.28, h_survol=0.25, h_pre=0.18, h_levee=0.15, ouverture_bras=0.9)
+
+CONTACT_OBJET = dict(condim=4, friction=(1.0, 0.02, 0.001))
+CONTACT_MAIN = dict(condim=6, friction=(2.0, 0.05, 0.002))
+
+QPOS_ROBOT = ("0 0 0.79 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 0.2 0 1.28 "
+              "0 0 0 0 1.05 0 0 0 0 0 0.2 -0.2 0 1.28 0 0 0 0 -1.05 0 0 0 0 0")
+
+# Direction d'approche par objet. "lateral" = par l'exterieur du corps (defaut),
+# "epaule" = dans l'axe epaule-objet, valable seulement pour les objets eloignes.
+APPROCHE = {"flacon": "epaule"}
+
+# Hauteur de prise au-dessus du centre de l'objet, par objet. Defaut PRISE["dzg"].
+# Un objet court doit etre saisi bas, sinon la main se ferme au-dessus de lui.
+DZG = {"garrot": 0.005}
+
+# Echantillonnage de la trajectoire : points par segment, pas de simu par point.
+TRAJ = dict(points=24, pas=10)
+
+# Marge laterale a l'approche, par objet. Plus la valeur est grande, plus la main
+# passe loin du pouce. Defaut PRISE["marge"].
+MARGE = {}
+
+# Position de l'objet par rapport au TCP, dans le repere de la main, a la descente.
+# Mesuree avec carte.py. Quand elle est definie, elle remplace MARGE pour cet objet
+# et supprime la translation de placement.
+POCHE = {}

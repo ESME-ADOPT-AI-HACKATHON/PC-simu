@@ -1,0 +1,22 @@
+<mujoco model="tars_bench">
+  <include file="g1_tars.xml"/>
+
+  <option timestep="0.002" integrator="implicitfast" cone="elliptic" impratio="10"/>
+  <statistic center="0 0 1" extent="2.0"/>
+  <visual>
+    <headlight diffuse="0.6 0.6 0.6" ambient="0.3 0.3 0.3" specular="0 0 0"/>
+    <global azimuth="150" elevation="-20"/>
+  </visual>
+
+  <worldbody>
+    <light pos="0 0 2.5" dir="0 0 -1" directional="true"/>
+    <geom name="floor" type="plane" size="0 0 0.05" rgba="0.3 0.35 0.4 1"/>
+    <body name="harness" mocap="true" pos="0 0 0.79"/>
+    <include file="objets.xml"/>
+    <include file="canettes.xml"/>
+  </worldbody>
+
+  <equality>
+    <weld body1="harness" body2="pelvis" solref="0.002 1"/>
+  </equality>
+</mujoco>
