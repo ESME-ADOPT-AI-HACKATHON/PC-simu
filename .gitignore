@@ -29,3 +29,8 @@ gen_plateau.py
 fixer.py
 fix_hanche.py
 .venv/
+*.v[0-9]
+*.old
+*.bak*
+__pycache__/
+SOLVEUR.md

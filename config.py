@@ -33,18 +33,20 @@ QPOS_ROBOT = ("0 0 0.79 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 0.2 0 1.28 "
 
 # Direction d'approche par objet. "lateral" = par l'exterieur du corps (defaut),
 # "epaule" = dans l'axe epaule-objet, valable seulement pour les objets eloignes.
-APPROCHE = {"flacon": "epaule"}
+APPROCHE = {"flacon": "epaule", "garrot": "dessus"}
 
 # Hauteur de prise au-dessus du centre de l'objet, par objet. Defaut PRISE["dzg"].
 # Un objet court doit etre saisi bas, sinon la main se ferme au-dessus de lui.
 DZG = {"garrot": 0.005}
 
 # Echantillonnage de la trajectoire : points par segment, pas de simu par point.
-TRAJ = dict(points=24, pas=10)
+TRAJ = dict(points=12, pas=10)
 
 # Marge laterale a l'approche, par objet. Plus la valeur est grande, plus la main
 # passe loin du pouce. Defaut PRISE["marge"].
 MARGE = {}
+
+SERRAGE = {"garrot": 0.20}
 
 # Position de l'objet par rapport au TCP, dans le repere de la main, a la descente.
 # Mesuree avec carte.py. Quand elle est definie, elle remplace MARGE pour cet objet
