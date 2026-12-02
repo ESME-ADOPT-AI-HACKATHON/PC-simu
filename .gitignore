@@ -36,3 +36,5 @@ __pycache__/
 SOLVEUR.md
 *.dex3
 *.mains
+*.py.*
+*.xml.*

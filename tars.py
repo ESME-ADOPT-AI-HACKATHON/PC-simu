@@ -74,6 +74,95 @@ def c_ouverte(side):
     return o
 
 
+_CIEL, _SURCASE = {}, {}
+AX_BAS = np.array([0.0, 0.0, -1.0])
+
+
+def _pose_haute(side, xy, depart):
+    """Pose du bras avec le TCP a la verticale de xy, a HAUT_APPROCHE au-dessus
+    du fond du plateau, doigts vers le bas. La rotation autour de la verticale
+    reste libre : elle n'a aucune importance ici et c'est un degre de liberte
+    de plus, sans lequel ce point central est hors de portee."""
+    mujoco.mj_resetDataKeyframe(M, D, 0)
+    mujoco.mj_forward(M, D)
+    z = min(D.site_xpos[sid(f"comp_{k}")][2] for k in C.CASES) - 0.010
+    dd = mujoco.MjData(M)
+    mujoco.mj_resetDataKeyframe(M, dd, 0)
+    for a, x in depart.items():
+        dd.qpos[M.jnt_qposadr[M.actuator_trnid[a, 0]]] = x
+    mujoco.mj_forward(M, dd)
+    r = ik.solve(M, dd, ik.bras(M, side),
+                 np.array([xy[0], xy[1], z + C.HAUT_APPROCHE]),
+                 axe=(ik.AX_DOIGTS, AX_BAS), eviter=side)
+    return {ACT[j]: float(dd.qpos[M.jnt_qposadr[j]]) for j in BRAS[side]}, r["ep"]
+
+
+def ciel(side):
+    """Posture haute au-dessus des cases que ce bras dessert. Une par cote."""
+    if side not in _CIEL:
+        mujoco.mj_resetDataKeyframe(M, D, 0)
+        mujoco.mj_forward(M, D)
+        pts = [D.site_xpos[sid(f"comp_{k}")].copy() for k in C.CASES
+               if sid(f"comp_{k}") >= 0
+               and (D.site_xpos[sid(f"comp_{k}")][1] > 0) == (side == "left")]
+        _CIEL[side] = _pose_haute(side, np.mean(pts, axis=0), c_ouverte(side))[0]
+    return _CIEL[side]
+
+
+def sur_case(side, case):
+    """Posture haute a la verticale d'une case donnee."""
+    if (side, case) not in _SURCASE:
+        mujoco.mj_resetDataKeyframe(M, D, 0)
+        mujoco.mj_forward(M, D)
+        p = D.site_xpos[sid(f"comp_{case}")].copy()
+        _SURCASE[(side, case)] = _pose_haute(side, p[:2], ciel(side))[0]
+    return _SURCASE[(side, case)]
+
+
+def _contacts_bras(side, q):
+    """Penetration maxi entre le bras et TOUT le reste, objets compris."""
+    cle = (f"{side}_shoulder", f"{side}_elbow", f"{side}_wrist", f"{side}_dex1")
+    bn = lambda i: mujoco.mj_id2name(M, mujoco.mjtObj.mjOBJ_BODY, i) or ""
+    dd = mujoco.MjData(M)
+    mujoco.mj_resetDataKeyframe(M, dd, 0)
+    for a, x in q.items():
+        dd.qpos[M.jnt_qposadr[M.actuator_trnid[a, 0]]] = x
+    mujoco.mj_kinematics(M, dd)
+    mujoco.mj_collision(M, dd)
+    p = 0.0
+    for c in dd.contact[:dd.ncon]:
+        n1, n2 = bn(M.geom_bodyid[c.geom1]), bn(M.geom_bodyid[c.geom2])
+        if any(k in n1 for k in cle) != any(k in n2 for k in cle):
+            p = max(p, -float(c.dist))
+    return p
+
+
+def _droite(side, a, b, n):
+    """Interpolation articulaire pure de a vers b. Aucune IK, donc chaque
+    articulation va de A vers B de facon monotone : aucune vrille possible."""
+    po, pire = [], 0.0
+    for i in range(1, n + 1):
+        q = {k: a[k] + (b[k] - a[k]) * (i / n) for k in b}
+        pire = max(pire, _contacts_bras(side, q))
+        po.append(q)
+    return po, pire
+
+
+def approche(side, case, cible, n=16):
+    """Repos -> ciel -> au-dessus de la case -> depart de la trajectoire.
+
+    Renvoie (poses, [penetration de chaque segment]). Une penetration non
+    nulle se regarde a l'ecran avant d'etre jouee.
+    """
+    etapes = [c_ouverte(side), ciel(side), sur_case(side, case), cible]
+    po, pen = [], []
+    for a, b in zip(etapes, etapes[1:]):
+        p, q = _droite(side, a, b, n)
+        po += p
+        pen.append(q)
+    return po, pen
+
+
 def prise_de_config(cible, dzg=None):
     """Enregistrement de prise d'un objet du banc, reconstitue depuis config.py.
     Pont tant que le dictionnaire de prises n'est pas la seule source."""
@@ -118,6 +207,13 @@ def plan_prise(pos, pr, side=None):
     if app == "epaule":
         u = pg - D.xpos[bid(f"{side}_shoulder_yaw_link")]
         u[2] = 0.0
+    elif app == "dessus":
+        # Angle des mors, en degres : 0 = ouverture selon y, 90 = selon x.
+        # Il est impose par la CASE et non par l'objet. Les mors ne font que
+        # 29 mm d'epaisseur contre (ouverture + 32) mm de large : on les
+        # presente en travers, le petit cote de la case prenant l'epaisseur.
+        a = np.radians(float(pr.get("angle", 0.0)))
+        u = np.array([np.sin(a), np.cos(a), 0.0])
     else:
         u = np.array([0.0, -1.0 if side == "left" else 1.0, 0.0])
     u /= np.linalg.norm(u)
@@ -142,9 +238,20 @@ def plan_prise(pos, pr, side=None):
         pp = pg + Rd @ (SITE[side] - cp)
     haut = pos[2] + pr["demi_h"]
     NS = int(C.TRAJ["points"])
-    e_lat = np.array([pos[0], pos[1] + s * P["deport"], haut + P["h_survol"]])
-    e_pre = np.array([pd[0], pd[1], haut + P["h_pre"]])
-    e_lev = pp + np.array([0, 0, P["h_levee"]])
+    if app == "dessus":
+        # Transit a hauteur absolue au-dessus du fond du plateau, la meme pour
+        # les neuf cases : le bras passe au-dessus de tout le monde, objets
+        # compris. Plus de deport lateral, il n'a plus d'objet quand on arrive
+        # par le dessus, et la descente reste strictement dans l'axe de la
+        # case. Le fond se deduit de l'objet lui-meme, qui y est pose.
+        z_t = pos[2] - pr["demi_h"] + C.TRANSIT
+        e_lat = np.array([pd[0], pd[1], z_t])
+        e_pre = np.array([pd[0], pd[1], min(z_t, haut + P["h_pre"])])
+        e_lev = np.array([pp[0], pp[1], z_t])
+    else:
+        e_lat = np.array([pos[0], pos[1] + s * P["deport"], haut + P["h_survol"]])
+        e_pre = np.array([pd[0], pd[1], haut + P["h_pre"]])
+        e_lev = pp + np.array([0, 0, P["h_levee"]])
     desc = [e_pre + (pd - e_pre) * (k / NS) for k in range(1, NS + 1)]
     mont = [pp + (e_lev - pp) * (k / NS) for k in range(1, NS + 1)]
     # Le degagement lateral est un point de transit : y imposer l'orientation de
@@ -164,11 +271,12 @@ def plan_prise(pos, pr, side=None):
     br = ik.bras(M, side)
     poses, err, erro, qp, diag = [], 0.0, 0.0, None, []
     for p, Rdi, axi in etapes:
-        r = ik.solve(M, dd, br, p, Rd=Rdi, axe=axi, q_prec=qp)
+        r = ik.solve(M, dd, br, p, Rd=Rdi, axe=axi, q_prec=qp, eviter=side)
         err, erro, qp = max(err, r["ep"]), max(erro, r["er"]), r["q"]
         diag.append(r)
         poses.append({ACT[j]: float(dd.qpos[M.jnt_qposadr[j]]) for j in BRAS[side]})
     return dict(ok=True, side=side, etat="ok", fp=fp, ff=ff, ns=NS, TP=TP,
+                diam=pr["diam"],
                 poses=poses, err=err, erro=erro, Rd=Rd, diag=diag,
                 etapes=[x[0] for x in etapes])
 
@@ -208,14 +316,24 @@ def executer(pl, vue=False, objet=None, corps=None, apres_reset=None):
     c.engager()
     rampe = c.rampe
     N = pl["ns"]
-    rampe({**TP, **c_doigts(side, 0.0)}, 400, 100)
-    rampe(po[0], 350, 150)
+    ip = pl.get("i_prise", N + 2)
+    # Pince pre-ouverte avant de bouger, sinon les mors frolent le cylindre.
+    x_pre = MAINS[side].serrer_a(min(0.094, pl.get("diam", 0.03) + 0.012))[0]
+    x_pre = 0.0 if x_pre is None else x_pre
+    for _a, _x in c_doigts(side, x_pre).items():
+        D.ctrl[_a] = _x
+    # Approche en trois etapes. 80 pas par pose : a 12 le bras fouettait et
+    # renversait cinq objets sur neuf, a 40 il en renversait deux.
+    if pl.get("case") is not None:
+        for q in approche(side, pl["case"], po[0])[0]:
+            rampe(q, 80, 0)
+        rampe(po[0], 200, 120)
     rampe(po[1], 350, 150)
-    for q in po[2:N + 2]:
+    for q in po[2:ip]:
         rampe(q, 45, 0)
-    rampe(po[N + 2], 200, 150)
+    rampe(po[ip], 200, 150)
     rampe(c_doigts(side, pl["ff"]), 350, 250)
-    for q in po[N + 3:]:
+    for q in po[ip + 1:]:
         rampe(q, 45, 0)
     rampe(po[-1], 10, 400)
 

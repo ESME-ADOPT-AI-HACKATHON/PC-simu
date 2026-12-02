@@ -90,6 +90,59 @@ def arm_contacts(m, d, side):
     return out
 
 
+def penetration(m, d, side, ignorer=("plateau", "ceinture")):
+    """Penetration totale, en metres, entre un bras et ce qu'il ne doit pas
+    traverser : le tronc, la tete, les jambes, l'autre bras.
+
+    Les corps libres sont ignores, ce sont les objets a saisir. Le plateau et
+    la ceinture aussi : leur degagement se mesure a part, avec l'ouverture
+    reelle des mors, que la planification ne connait pas encore a cet instant.
+
+    Suppose la cinematique a jour. Appelle mj_collision, pas mj_forward :
+    seule la detection de contact est necessaire.
+    """
+    cle = (f"{side}_shoulder", f"{side}_elbow", f"{side}_wrist", f"{side}_dex1")
+    bn = lambda i: mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, i) or ""
+    mujoco.mj_collision(m, d)
+    tot = 0.0
+    for c in d.contact[:d.ncon]:
+        b1, b2 = m.geom_bodyid[c.geom1], m.geom_bodyid[c.geom2]
+        n1, n2 = bn(b1), bn(b2)
+        a1 = any(k in n1 for k in cle)
+        a2 = any(k in n2 for k in cle)
+        if a1 == a2:                      # ni l'un ni l'autre, ou les deux
+            continue
+        autre = n2 if a1 else n1
+        ib = b2 if a1 else b1
+        if m.body_jntnum[ib] and m.jnt_type[m.body_jntadr[ib]] == mujoco.mjtJoint.mjJNT_FREE:
+            continue                      # objet libre
+        if any(k in autre for k in ignorer):
+            continue
+        tot += max(0.0, -float(c.dist))
+    return tot
+
+
+def corps_touches(m, d, side, ignorer=("plateau", "ceinture")):
+    """Noms des corps que le bras traverse, pour le diagnostic."""
+    cle = (f"{side}_shoulder", f"{side}_elbow", f"{side}_wrist", f"{side}_dex1")
+    bn = lambda i: mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, i) or ""
+    mujoco.mj_collision(m, d)
+    out = set()
+    for c in d.contact[:d.ncon]:
+        b1, b2 = m.geom_bodyid[c.geom1], m.geom_bodyid[c.geom2]
+        n1, n2 = bn(b1), bn(b2)
+        a1, a2 = any(k in n1 for k in cle), any(k in n2 for k in cle)
+        if a1 == a2:
+            continue
+        autre, ib = (n2, b2) if a1 else (n1, b1)
+        if m.body_jntnum[ib] and m.jnt_type[m.body_jntadr[ib]] == mujoco.mjtJoint.mjJNT_FREE:
+            continue
+        if any(k in autre for k in ignorer):
+            continue
+        out.add(autre)
+    return sorted(out)
+
+
 def repere(u):
     """Matrice d'orientation de la main : axe des doigts le long de u,
     axe vertical vers le haut. u doit etre horizontal."""
@@ -313,7 +366,7 @@ def _graines(br, q0, n):
 def solve(m, d, br, p, Rd=None, axe=None, wori=0.5, kns=0.35, kbut=0.6,
           iters=150, tolp=1e-3, tolr=0.02, dqmax=0.25, graines=8,
           lam0=1e-3, lam_min=1e-6, lam_max=1e2, q_prec=None, saut_max=0.6,
-          w_dev=0.05, w_prec=0.60, w_butee=0.30):
+          w_dev=0.05, w_prec=0.60, w_butee=0.30, eviter=None, w_coll=50.0):
     """Amene le site du bras sur p. Modifie d.qpos. Voir le module pour le dict
     renvoye.
 
@@ -336,20 +389,28 @@ def solve(m, d, br, p, Rd=None, axe=None, wori=0.5, kns=0.35, kbut=0.6,
         ok = ep < tolp and er < tolr
         saut = (float(np.abs(q - q_prec).max()) if q_prec is not None else 0.0)
         pen = float(np.sum(np.clip(np.radians(3.0) - br.marge(q), 0.0, None)))
+        # La penetration dans le tronc pese lourd : une pose qui traverse
+        # le robot est geometriquement valide mais physiquement fausse, et
+        # rien dans les butees ne l'interdit. 50 par metre, soit 0.5 pour
+        # un centimetre, donc elle domine tous les autres termes.
+        col = penetration(m, d, eviter) if eviter else 0.0
         sc = (1e3 * ep + 2.0 * er + w_dev * br.dev(q) + w_butee * pen
-              + w_prec * saut)
-        cands.append((sc, saut, q.copy(), ep, er, it, ig))
-        if ok and saut <= saut_max and (ig == 0 or sc < 0.5):
+              + w_prec * saut + w_coll * col)
+        cands.append((sc, saut, q.copy(), ep, er, it, ig, col))
+        if ok and col <= 0.0 and saut <= saut_max and (ig == 0 or sc < 0.5):
             break
-    continus = [c for c in cands if c[1] <= saut_max]
-    sc, saut, q, ep, er, it, ig = min(continus or cands, key=lambda c: c[0])
+    # une pose sans collision prime sur la continuite : un bras qui
+    # traverse le torse n'est pas une solution, meme bien enchainee.
+    libres = [c for c in cands if c[7] <= 0.0]
+    pool = [c for c in (libres or cands) if c[1] <= saut_max] or (libres or cands)
+    sc, saut, q, ep, er, it, ig, col = min(pool, key=lambda c: c[0])
     br.pose(d, q)
     mujoco.mj_kinematics(m, d)
     mujoco.mj_comPos(m, d)
     return dict(ep=ep, er=er, ok=(ep < tolp and er < tolr), iters=it,
                 sat=br.satures(q), marge=float(br.marge(q).min()),
-                dev=br.dev(q), saut=saut, continu=bool(continus),
-                graine=ig, score=sc, q=q)
+                dev=br.dev(q), saut=saut, continu=(saut <= saut_max),
+                graine=ig, score=sc, q=q, coll=col)
 
 
 def solve_ik6(m, d, site, p, Rd, joints, iters=150, damp=1e-3, step=0.5,

@@ -47,20 +47,24 @@ import sys
 import numpy as np
 import mujoco
 import tars as T
+import build_scene as B
+import config as C
 
-# Enfoncement de l'objet dans un compartiment et jeu de pose, reprises de
+# Enfoncement de l'objet dans un compartiment et jeu de pose, repris de
 # build_scene.py. Si la geometrie du plateau change, c'est le seul couplage.
 CREUX = 0.010
 JEU = 0.001
 
 SEUIL_IK = 0.010        # au-dela, la pose n'est pas atteinte
-SEUIL_LEVEE = 0.050     # levee minimale pour parler de prise, en metres
+SEUIL_LEVEE = 0.025     # levee minimale pour parler de prise, en metres.
+# 50 mm venait du banc lateral, ou h_levee valait 150 mm. Par le dessus la
+# levee vaut TRANSIT moins la mi-hauteur de l'objet, soit 35 mm, et il
+# suffit de degager les cloisons de 20 mm.
 SEUIL_INCL = 25.0       # inclinaison maxi de l'objet en main, en degres
 
-# Numero de case vers site. Les sites sont solidaires du plateau et de la
-# ceinture, donc leur pose est connue par construction des deux cotes.
-CASES = {1: "comp_1", 2: "comp_2", 3: "comp_3", 4: "comp_4",
-         11: "ceint_1", 12: "ceint_2", 13: "ceint_3"}
+# Numero de case vers site. Les sites sont solidaires du plateau, donc leur
+# pose est connue par construction en simulation comme sur le robot.
+CASES = {k: f"comp_{k}" for k in C.CASES}
 
 
 @dataclass
@@ -68,27 +72,31 @@ class Prise:
     """Fiche de prise d'une reference d'objet. Tout ce que la saisie doit
     savoir de l'objet, et rien de ce que seule la simulation connait."""
     diam: float                 # diametre de prehension, m
-    demi_h: float               # demi hauteur, m, fixe les hauteurs de survol
-    dzg: float = 0.03           # hauteur de prise au-dessus du centre, m
-    marge: float = 0.008        # marge laterale a l'approche, m
-    approche: str = "lateral"   # "lateral" ou "epaule"
-    roulis: float = 0.0         # roulis de la main autour de l'axe des doigts
-    poche: tuple = None         # (dx, dy, dz) mesure avec carte.py, optionnel
+    demi_h: float               # demi hauteur, m
+    dzg: float = 0.0            # hauteur de prise au-dessus du centre, m
+    marge: float = 0.0          # sans objet sur une pince parallele
+    approche: str = "dessus"    # "dessus", "lateral" ou "epaule"
+    roulis: float = 0.0         # roulis de la main autour de l'axe d'approche
+    poche: tuple = None         # (dx, dy, dz), optionnel
     serrage: float = 0.0        # surplus de fermeture, 0 = valeur globale
+    angle: float = 0.0          # angle des mors en degres, impose par la case
 
 
 def prises_du_banc():
-    """Fiches des objets du banc, reconstituees depuis config.py pour qu'il n'y
-    ait pas deux jeux de valeurs qui derivent l'un de l'autre."""
-    return {n: Prise(**T.prise_de_config(n)) for n in T.DIAM}
+    """Fiche par case, reconstituee depuis config.CASES et la geometrie de la
+    pince. Une seule source de verite, pas deux jeux de valeurs qui derivent."""
+    p = {}
+    for k in sorted(C.CASES):
+        _W, _D, _ouv, ang, dia, h = B.geom_case(k)
+        p[C.CASES[k]["nom"]] = Prise(diam=dia, demi_h=h / 2.0, angle=ang)
+    return p
 
 
 PRISES = prises_du_banc()
 
-# Case ou se trouve chaque objet du banc, pour les essais. En vrai c'est la
-# vision qui fournit ce lien.
-CASE_DE = {"bistouri": 1, "gaze": 4, "garrot": 3, "flacon": 2,
-           "canette_1": 11, "canette_2": 12, "canette_3": 13}
+# Case ou se trouve chaque objet, pour les essais. En vrai c'est la vision
+# qui fournit ce lien.
+CASE_DE = {C.CASES[k]["nom"]: k for k in C.CASES}
 
 
 def pose_case(case, prise):
@@ -115,6 +123,7 @@ def prendre(case, prise, vue=False, objet=None, apres_reset=None):
     if pos is None:
         return dict(etat="case_inconnue", case=case)
     pl = T.plan_prise(pos, asdict(prise))
+    pl["case"] = case        # pour que executer joue l'approche
     base = dict(case=case, objet=objet, side=pl["side"])
     if not pl["ok"]:
         return dict(base, etat="hors_plage_main", detail=pl["etat"])
@@ -139,7 +148,7 @@ if __name__ == "__main__":
     if len(args) == 2:
         essais = [(int(args[0]), args[1])]
     else:
-        essais = [(CASE_DE[n], n) for n in T.DIAM]
+        essais = [(k, C.CASES[k]["nom"]) for k in sorted(C.CASES)]
     print(f"{'case':6}{'objet':11}{'bras':7}{'ecart_nominal_mm':>18}{'err_mm':>8}"
           f"{'ori_deg':>9}{'levee_mm':>10}{'incl':>7}{'pts':>5}  etat")
     for case, nom in essais:

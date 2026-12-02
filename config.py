@@ -56,8 +56,8 @@ OBJETS = [
 
 CANETTES = dict(n=3, r=0.033, demi_h=0.0575, masse=0.330, rgba="0.80 0.75 0.20 1")
 
-PRISE = dict(dzg=0.03, marge=0.0, serrage=0.021, contact="renforce",
-             deport=0.28, h_survol=0.25, h_pre=0.18, h_levee=0.15, ouverture_bras=0.9)
+PRISE = dict(dzg=0.0, marge=0.0, serrage=0.021, contact="renforce",
+             deport=0.28, h_survol=0.25, h_pre=0.03, h_levee=0.15, ouverture_bras=0.9)
 
 CONTACT_OBJET = dict(condim=4, friction=(1.0, 0.02, 0.001))
 CONTACT_MAIN = dict(condim=6, friction=(2.0, 0.05, 0.002))
@@ -70,11 +70,11 @@ QPOS_ROBOT = ("0 0 0.79 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 0.2 0 1.28 "
 
 # Direction d'approche par objet. "lateral" = par l'exterieur du corps (defaut),
 # "epaule" = dans l'axe epaule-objet, valable seulement pour les objets eloignes.
-APPROCHE = {"flacon": "epaule", "garrot": "dessus"}
+APPROCHE = {}   # approche par case, voir prendre.PRISES
 
 # Hauteur de prise au-dessus du centre de l'objet, par objet. Defaut PRISE["dzg"].
 # Un objet court doit etre saisi bas, sinon la main se ferme au-dessus de lui.
-DZG = {"garrot": 0.005}
+DZG = {}        # prise a mi-hauteur sur toutes les cases
 
 # Echantillonnage de la trajectoire : points par segment, pas de simu par point.
 TRAJ = dict(points=12, pas=10)
@@ -93,3 +93,8 @@ POCHE = {}
 # Pilote de main. "dex1_mujoco" pour le banc, "dex1_dds" sur le robot
 # une fois le canal RS-485 ecrit.
 PILOTE_MAIN = "dex1_mujoco"
+
+# Hauteur des postures d'approche au-dessus du fond du plateau. Le bras
+# monte la, se deplace a l'horizontale jusqu'au-dessus de la case, puis
+# descend. 0.20 verifie sans collision sur les neuf cases.
+HAUT_APPROCHE = 0.20

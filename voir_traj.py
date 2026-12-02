@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+"""Voir une trajectoire de saisie, point de passage par point de passage.
+
+    python3 voir_traj.py              les 9 cases a la suite
+    python3 voir_traj.py 5            une seule case
+    python3 voir_traj.py 5 --lent     au ralenti
+    python3 voir_traj.py 5 --pose 25  fige le bras sur le point 25 et attend
+    python3 voir_traj.py --muet       sans viewer, juste la table
+
+Marqueurs dans la vue :
+    vert   point de passage atteint a moins de 5 mm
+    orange entre 5 et 10 mm
+    rouge  rate, au-dela de 10 mm
+    bleu   point de prise
+La table imprimee donne, pour chaque point, sa hauteur et l'erreur de l'IK.
+"""
+import sys, time
+import numpy as np
+import mujoco
+import mujoco.viewer
+from dataclasses import asdict
+import config as C
+import ik
+import tars as T
+import prendre as P
+
+VERT, ORANGE, ROUGE, BLEU = ((0.2, .85, .3, 1), (1, .65, 0, 1),
+                             (.9, .15, .15, 1), (.2, .5, 1, 1))
+
+
+def couleur(e, i, i_prise):
+    if i == i_prise:
+        return BLEU
+    return VERT if e < 0.005 else (ORANGE if e < 0.010 else ROUGE)
+
+
+def marqueurs(v, pl):
+    """Une sphere par point de passage, coloree par la qualite de l'IK."""
+    n = len(pl["etapes"])
+    i_prise = 2 + int(pl["ns"])
+    v.user_scn.ngeom = 0
+    for i, (p, d) in enumerate(zip(pl["etapes"], pl["diag"])):
+        if v.user_scn.ngeom >= v.user_scn.maxgeom:
+            break
+        g = v.user_scn.geoms[v.user_scn.ngeom]
+        mujoco.mjv_initGeom(g, mujoco.mjtGeom.mjGEOM_SPHERE,
+                            np.array([0.006, 0, 0]), np.asarray(p, float),
+                            np.eye(3).flatten(), np.array(couleur(d["ep"], i, i_prise),
+                                                          dtype=np.float32))
+        v.user_scn.ngeom += 1
+
+
+def table(nom, pl):
+    i_prise = 2 + int(pl["ns"])
+    print(f"\n{nom} : bras {pl['side']}, {len(pl['etapes'])} points, "
+          f"erreur maxi {pl['err']*1000:.1f} mm, orientation {np.degrees(pl['erro']):.1f} deg")
+    print(f"  {'#':>3}  {'role':14}{'x':>8}{'y':>8}{'z':>8}{'err_mm':>9}"
+          f"{'coll_mm':>9}  etat")
+    ncol = 0
+    for i, (p, d) in enumerate(zip(pl["etapes"], pl["diag"])):
+        role = ("transit" if i == 0 else "pre-descente" if i == 1 else
+                "prise" if i == i_prise else
+                "descente" if i < i_prise else "levee")
+        c = float(d.get("coll", 0.0)) * 1000.0
+        ncol += c > 0
+        m = "ok" if d["ep"] < 0.005 else ("limite" if d["ep"] < 0.010 else "RATE")
+        if c > 0:
+            m = "DANS LE CORPS"
+        print(f"  {i:>3}  {role:14}{p[0]:8.3f}{p[1]:8.3f}{p[2]:8.3f}"
+              f"{d['ep']*1000:9.1f}{c:9.1f}  {m}")
+    if ncol:
+        print(f"  --> {ncol} points traversent encore le corps du robot")
+
+
+def _repos_keyframe(side):
+    """Pose du bras dans la keyframe : bras le long du corps."""
+    return {T.ACT[j]: float(T.M.key_qpos[0][T.M.jnt_qposadr[j]])
+            for j in T.BRAS[side]}
+
+
+def jouer(v, pl, lent, pose=None, depuis_repos=False, case=None):
+    """Rejoue la sequence complete, pince animee, a vitesse d'articulation
+    constante. Sans physique : on regarde la geometrie et le geste. La prise
+    reelle, avec contacts et levee mesuree, c'est prendre.py qui la fait.
+    """
+    side, po = pl["side"], pl["poses"]
+    ip = pl.get("i_prise", 2 + int(pl["ns"]))
+    JDE = {T.ACT[j]: j for j in T.BRAS[side]}
+    mujoco.mj_resetDataKeyframe(T.M, T.D, 0)
+
+    h = T.MAINS[side]
+    x_pre = 0.0
+    if pl.get("diam"):
+        r = h.serrer_a(min(0.094, pl["diam"] + 0.012))[0]
+        x_pre = 0.0 if r is None else r
+    doigts = lambda x: {T.M.jnt_qposadr[T.M.actuator_trnid[a, 0]]: q
+                        for a, q in h.consignes(x).items()}
+
+    if pose is not None:
+        for a, x in po[min(pose, len(po) - 1)].items():
+            T.D.qpos[T.M.jnt_qposadr[JDE[a]]] = x
+        for adr, q in doigts(x_pre).items():
+            T.D.qpos[adr] = q
+        mujoco.mj_forward(T.M, T.D)
+        if v is not None:
+            v.sync()
+        return
+
+    vit = 45.0
+    if "--vitesse" in sys.argv:
+        vit = float(sys.argv[sys.argv.index("--vitesse") + 1])
+    if lent:
+        vit /= 2.0
+    pause = "--pause" in sys.argv
+    HZ = 60.0
+
+    amont = [] if case is None else T.approche(side, case, po[0])[0]
+    depart = _repos_keyframe(side)
+    for a, x in depart.items():
+        T.D.qpos[T.M.jnt_qposadr[JDE[a]]] = x
+    for adr, q in doigts(x_pre).items():
+        T.D.qpos[adr] = q
+    mujoco.mj_forward(T.M, T.D)
+    if v is not None:
+        v.sync()
+        time.sleep(1.5)          # on voit la posture de depart avant que ca bouge
+
+    def phase(nom, suite, fermeture=None, mini=0.0):
+        """mini : duree plancher en secondes. La descente et la fermeture ne
+        font presque pas tourner les articulations, donc la regle en degres
+        par seconde les expedierait en trois dixiemes de seconde alors que
+        ce sont justement les phases a examiner."""
+        if not suite:
+            return
+        tot = 0.0
+        prec0 = {a: float(T.D.qpos[T.M.jnt_qposadr[JDE[a]]]) for a in JDE}
+        p = dict(prec0)
+        for c in suite:
+            tot += max(abs(c[a] - p[a]) for a in c); p = dict(c)
+        duree = max(np.degrees(tot) / vit, mini)
+        etire = duree / max(np.degrees(tot) / vit, 1e-6)
+        print(f"    >> {nom} : {np.degrees(tot):.0f} deg en {duree:.1f} s")
+        if pause:
+            input("       entree...")
+        prec = prec0
+        for i, cible in enumerate(suite):
+            dq = max(abs(cible[a] - prec[a]) for a in cible)
+            n = max(2, int(np.degrees(dq) / vit * HZ * etire),
+                    int(mini * HZ / max(1, len(suite))))
+            for s in range(1, n + 1):
+                for a, x in cible.items():
+                    T.D.qpos[T.M.jnt_qposadr[JDE[a]]] = prec[a] + (x - prec[a]) * s / n
+                if fermeture is not None:
+                    t = (i + s / n) / max(1, len(suite))
+                    for adr, q in doigts(fermeture[0] + (fermeture[1]
+                                         - fermeture[0]) * t).items():
+                        T.D.qpos[adr] = q
+                mujoco.mj_forward(T.M, T.D)
+                if v is not None:
+                    v.sync(); time.sleep(1.0 / HZ)
+            prec = dict(cible)
+
+    phase("bras le long du corps -> T-pose", [T.c_ouverte(side)])
+    phase(f"T-pose -> au-dessus de la case ({len(amont)} poses)", amont)
+    phase("transit", po[:1])
+    phase("descente dans la case", po[1:ip], mini=4.0)
+    phase("FERMETURE de la pince", [po[ip]] * 2, fermeture=(x_pre, pl["ff"]), mini=2.5)
+    phase("levee", po[ip + 1:], mini=3.0)
+    print("    >> fin")
+
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith("-")]
+    lent = "--lent" in sys.argv
+    muet = "--muet" in sys.argv
+    pose = None
+    if "--pose" in sys.argv:
+        pose = int(sys.argv[sys.argv.index("--pose") + 1])
+    cases = [int(args[0])] if args else sorted(C.CASES)
+    v = None if muet else mujoco.viewer.launch_passive(T.M, T.D)
+    try:
+        for k in cases:
+            nom = C.CASES[k]["nom"]
+            pr = P.PRISES[nom]
+            pos = P.pose_case(k, pr)
+            pl = T.plan_prise(pos, asdict(pr))
+            if not pl["ok"]:
+                print(f"\n{nom} : {pl['etat']}")
+                continue
+            table(nom, pl)
+            if v is not None:
+                try:
+                    marqueurs(v, pl)
+                except Exception as e:      # l'API des marqueurs varie selon
+                    print(f"  (marqueurs indisponibles : {e})")  # la version
+                jouer(v, pl, lent, pose, False, k)
+                if pose is not None:
+                    try:
+                        t = ik.corps_touches(T.M, T.D, pl["side"])
+                        print(f"  corps traverses a ce point : {', '.join(t) or 'aucun'}")
+                    except Exception as e:
+                        print(f"  (diagnostic de collision indisponible : {e})")
+                if pose is not None or len(cases) == 1:
+                    input("  entree pour continuer...")
+                else:
+                    time.sleep(1.0)
+    finally:
+        if v is not None and pose is None and len(cases) > 1:
+            input("\nentree pour fermer...")
+        if v is not None:
+            v.close()
+
+
+if __name__ == "__main__":
+    main()
