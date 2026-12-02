@@ -1,8 +1,42 @@
 # Banc T.A.R.S.-Med : toutes les cotes du materiel se reglent ici.
 # Repere plateau et ceinture : celui de leur corps parent (torse, bassin).
 
-PLATEAU = dict(pos=(0.20, 0.0, -0.13), hx=0.12, hy=0.20,
-               rebord=0.015, paroi=0.005, densite=600)
+PLATEAU = dict(pos=(0.20, 0.0, -0.13), hx=0.134, hy=0.195,
+               rebord=0.015, cloison=0.010,
+               haut_rebord=0.030, haut_cloison=0.020, densite=600)
+
+# Plateau a 9 compartiments. Cotes INTERIEURES relevees par le pole vision le
+# 2 decembre 2026, en metres. Repere du releve : u lateral, 0 au bord DROIT du
+# robot ; v profondeur, 0 au bord cote robot, celui de la rangee Gaz/Gants.
+# Interieur 0.390 x 0.268, bord de 15 mm, cloisons de 10 mm.
+CASES = {
+    1: dict(nom="seringue",             u=(0.000, 0.058), v=(0.000, 0.185)),
+    2: dict(nom="gaz",                  u=(0.068, 0.149), v=(0.000, 0.070)),
+    3: dict(nom="gants",                u=(0.159, 0.242), v=(0.000, 0.070)),
+    4: dict(nom="pansement_compressif", u=(0.252, 0.390), v=(0.000, 0.163)),
+    5: dict(nom="pansement_thoracique", u=(0.068, 0.173), v=(0.085, 0.185)),
+    6: dict(nom="aiguille_decomp",      u=(0.183, 0.242), v=(0.085, 0.185)),
+    7: dict(nom="pince_stylo",          u=(0.000, 0.173), v=(0.195, 0.268)),
+    8: dict(nom="rouleau",              u=(0.183, 0.240), v=(0.195, 0.268)),
+    9: dict(nom="ciseaux",              u=(0.250, 0.390), v=(0.173, 0.268)),
+}
+
+# Pince Dex1-1, mesure sur les meshes officiels, pas sur la fiche catalogue.
+#   ouverture(q) = 2q + 0.04588, pour q de -0.023 a 0.0245, soit 0 a 94.9 mm
+#   emprise des mors = 0.029 m d'epaisseur x (ouverture + 0.032) m
+#   74 mm d'engagement avant que le corps de la pince n'atteigne une cloison
+PINCE = dict(q_min=-0.023, q_max=0.0245, ouverture_0=0.04588,
+             ouverture_max=0.0949, mors_epaisseur=0.029, mors_hors_tout=0.032,
+             mors_longueur=0.066, engagement=0.074, jeu=0.004)
+
+# Cylindres de test, un par case, dimensionnes sur l'ouverture utilisable.
+CYL = dict(jeu_objet=0.008, diam_min=0.020, diam_max=0.060,
+           elancement=2.2, h_min=0.050, h_max=0.090, densite=400,
+           rgba="0.85 0.55 0.25 1")
+
+# Hauteur de transit, absolue, au-dessus du fond du plateau. Remplace
+# h_survol, qui se comptait au-dessus du sommet de chaque objet.
+TRANSIT = 0.20
 
 CEINTURE = dict(pos=(-0.145, 0.0, 0.015), demi=0.038, prof=0.040,
                 paroi=0.004, ys=(-0.094, 0.0, 0.094), densite=500)
@@ -22,14 +56,17 @@ OBJETS = [
 
 CANETTES = dict(n=3, r=0.033, demi_h=0.0575, masse=0.330, rgba="0.80 0.75 0.20 1")
 
-PRISE = dict(dzg=0.03, marge=0.008, serrage=0.10, contact="renforce",
+PRISE = dict(dzg=0.03, marge=0.0, serrage=0.021, contact="renforce",
              deport=0.28, h_survol=0.25, h_pre=0.18, h_levee=0.15, ouverture_bras=0.9)
 
 CONTACT_OBJET = dict(condim=4, friction=(1.0, 0.02, 0.001))
 CONTACT_MAIN = dict(condim=6, friction=(2.0, 0.05, 0.002))
 
+# Keyframe "stand" du G1 : base libre 7, jambes et taille 15, bras gauche 7,
+# pince gauche 2, bras droit 7, pince droite 2. Les pinces sont au repos,
+# q = 0, soit 45.9 mm d'ouverture. Ne pas modifier a la main.
 QPOS_ROBOT = ("0 0 0.79 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 0.2 0 1.28 "
-              "0 0 0 0 1.05 0 0 0 0 0 0.2 -0.2 0 1.28 0 0 0 0 -1.05 0 0 0 0 0")
+              "0 0 0 0 0 0.2 -0.2 0 1.28 0 0 0 0 0")
 
 # Direction d'approche par objet. "lateral" = par l'exterieur du corps (defaut),
 # "epaule" = dans l'axe epaule-objet, valable seulement pour les objets eloignes.
@@ -46,9 +83,13 @@ TRAJ = dict(points=12, pas=10)
 # passe loin du pouce. Defaut PRISE["marge"].
 MARGE = {}
 
-SERRAGE = {"garrot": 0.20}
+SERRAGE = {}
 
 # Position de l'objet par rapport au TCP, dans le repere de la main, a la descente.
 # Mesuree avec carte.py. Quand elle est definie, elle remplace MARGE pour cet objet
 # et supprime la translation de placement.
 POCHE = {}
+
+# Pilote de main. "dex1_mujoco" pour le banc, "dex1_dds" sur le robot
+# une fois le canal RS-485 ecrit.
+PILOTE_MAIN = "dex1_mujoco"

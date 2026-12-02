@@ -13,7 +13,6 @@
     <geom name="floor" type="plane" size="0 0 0.05" rgba="0.3 0.35 0.4 1"/>
     <body name="harness" mocap="true" pos="0 0 0.79"/>
     <include file="objets.xml"/>
-    <include file="canettes.xml"/>
   </worldbody>
 
   <equality>

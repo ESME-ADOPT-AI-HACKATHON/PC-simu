@@ -1,22 +1,47 @@
 <mujoco model="objets">
-  <body name="bistouri" pos="0.2560 0.1000 0.7100">
-    <freejoint name="bistouri_free"/>
-    <geom name="bistouri_g" type="box" size="0.075 0.0075 0.005" mass="0.03" rgba="0.85 0.86 0.90 1"
+  <body name="seringue" pos="0.1545 -0.1660 0.7500">
+    <freejoint name="seringue_free"/>
+    <geom name="seringue_g" type="cylinder" size="0.0210 0.0450" mass="0.0499" rgba="0.85 0.55 0.25 1"
           condim="4" friction="1.0 0.02 0.001"/>
   </body>
-  <body name="gaze" pos="0.1360 -0.1000 0.7130">
-    <freejoint name="gaze_free"/>
-    <geom name="gaze_g" type="box" size="0.05 0.04 0.008" mass="0.02" rgba="0.95 0.95 0.90 1"
+  <body name="gaz" pos="0.0970 -0.0865 0.7413">
+    <freejoint name="gaz_free"/>
+    <geom name="gaz_g" type="cylinder" size="0.0165 0.0363" mass="0.0248" rgba="0.85 0.55 0.25 1"
           condim="4" friction="1.0 0.02 0.001"/>
   </body>
-  <body name="garrot" pos="0.1360 0.1000 0.7250">
-    <freejoint name="garrot_free"/>
-    <geom name="garrot_g" type="cylinder" size="0.025 0.02" mass="0.08" rgba="0.80 0.20 0.20 1"
+  <body name="gants" pos="0.0970 0.0055 0.7435">
+    <freejoint name="gants_free"/>
+    <geom name="gants_g" type="cylinder" size="0.0175 0.0385" mass="0.0296" rgba="0.85 0.55 0.25 1"
           condim="4" friction="1.0 0.02 0.001"/>
   </body>
-  <body name="flacon" pos="0.2560 -0.1000 0.7500">
-    <freejoint name="flacon_free"/>
-    <geom name="flacon_g" type="cylinder" size="0.018 0.045" mass="0.12" rgba="0.40 0.70 0.90 1"
+  <body name="pansement_compressif" pos="0.1435 0.1260 0.7500">
+    <freejoint name="pansement_compressif_free"/>
+    <geom name="pansement_compressif_g" type="cylinder" size="0.0300 0.0450" mass="0.1018" rgba="0.85 0.55 0.25 1"
+          condim="4" friction="1.0 0.02 0.001"/>
+  </body>
+  <body name="pansement_thoracique" pos="0.1970 -0.0745 0.7500">
+    <freejoint name="pansement_thoracique_free"/>
+    <geom name="pansement_thoracique_g" type="cylinder" size="0.0285 0.0450" mass="0.0919" rgba="0.85 0.55 0.25 1"
+          condim="4" friction="1.0 0.02 0.001"/>
+  </body>
+  <body name="aiguille_decomp" pos="0.1970 0.0175 0.7500">
+    <freejoint name="aiguille_decomp_free"/>
+    <geom name="aiguille_decomp_g" type="cylinder" size="0.0215 0.0450" mass="0.0523" rgba="0.85 0.55 0.25 1"
+          condim="4" friction="1.0 0.02 0.001"/>
+  </body>
+  <body name="pince_stylo" pos="0.2935 -0.1085 0.7500">
+    <freejoint name="pince_stylo_free"/>
+    <geom name="pince_stylo_g" type="cylinder" size="0.0285 0.0450" mass="0.0919" rgba="0.85 0.55 0.25 1"
+          condim="4" friction="1.0 0.02 0.001"/>
+  </body>
+  <body name="rouleau" pos="0.2935 0.0165 0.7325">
+    <freejoint name="rouleau_free"/>
+    <geom name="rouleau_g" type="cylinder" size="0.0125 0.0275" mass="0.0108" rgba="0.85 0.55 0.25 1"
+          condim="4" friction="1.0 0.02 0.001"/>
+  </body>
+  <body name="ciseaux" pos="0.2825 0.1250 0.7500">
+    <freejoint name="ciseaux_free"/>
+    <geom name="ciseaux_g" type="cylinder" size="0.0300 0.0450" mass="0.1018" rgba="0.85 0.55 0.25 1"
           condim="4" friction="1.0 0.02 0.001"/>
   </body>
 </mujoco>

@@ -34,3 +34,5 @@ fix_hanche.py
 *.bak*
 __pycache__/
 SOLVEUR.md
+*.dex3
+*.mains

@@ -218,3 +218,40 @@ des manches imprimés.
 3. Canettes à 66 mm : hors de portée de cette main. Les remplacer ou les sortir
    du périmètre.
 4. Lisser les segments encore interpolés en angles.
+
+## Pince Dex1-1 et plateau à 9 cases, 2 décembre 2026
+
+Les mains Dex3-1 sont remplacées par les pinces parallèles Dex1-1, et le
+plateau à 4 compartiments par celui à 9 cases aux cotes relevées par le pôle
+vision. Les objets du banc sont provisoirement neuf cylindres de test.
+
+Après avoir recréé le lien `assets` vers mujoco_menagerie, copier les meshes
+de la pince, qui ne peuvent pas vivre dans un lien symbolique :
+
+    cp meshes_dex1/* assets/
+    python3 build_scene.py
+
+Meshes et bloc MJCF de la pince repris de `lerobot/unitree-g1-mujoco`
+(`assets/g1_29dof_with_grippers.xml`), eux-mêmes issus d'`unitree_ros`.
+
+### Ce qui est mesuré sur la pince, pas lu sur la fiche
+
+- ouverture = 2q + 45,88 mm, de 0 à 94,9 mm, q de -0,023 à 0,0245 par mors
+- contact sur un cylindre au TCP quand l'ouverture nominale égale le diamètre,
+  à 0,4 mm près, vérifié de 15 à 80 mm
+- mors de 29 mm d'épaisseur sur 66 mm, corps 69 x 58 x 62 mm
+- 74 mm d'engagement avant que le corps n'arrive au niveau d'une cloison
+- site de prise `{côté}_tcp` à 0,1615 m dans le repère `wrist_yaw`
+
+Raideurs calibrées par essai de prise et levée : actionneurs kp = 40000, et
+surtout contacts des mors en `solref="0.004 1"`. Avec les contacts par défaut
+la pince enfonce les mors dans l'objet sans le tenir. `PRISE["serrage"]` passe
+de 0,10 à 0,021, soit 2 mm : l'ancienne valeur venait de la main à doigts.
+
+### Ajouter un objet à la place d'un cylindre
+
+`cases.json`, régénéré par `build_scene.py`, donne par case son centre en
+repère torse, le bras qui la dessert, l'angle des mors et **l'ouverture
+maximale utilisable**. Un objet doit tenir dans cette ouverture, et dans le
+petit côté de la case. Les trois patchs `patch_dex1.py`, `patch_banc.py` et
+`patch_mains.py` sont la trace de la migration, ils ne se rejouent pas.
