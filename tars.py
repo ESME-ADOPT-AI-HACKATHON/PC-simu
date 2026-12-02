@@ -9,9 +9,14 @@ descente verticale echantillonnee, fermeture, levee echantillonnee.
 Les segments verticaux sont echantillonnes en cartesien : interpoler en espace
 articulaire donne un chemin courbe et la main percute l'objet par le cote.
 """
-import mujoco, mujoco.viewer, numpy as np, ik, mains, pilote_corps, config as C, sys, time
+import mujoco, mujoco.viewer, numpy as np, ik, mains, pilote_corps, config as C, os, sys, time
 
-M = mujoco.MjModel.from_xml_path("scene_tars.xml")
+# Scene chargee. La variable d'environnement SCENE permet d'ouvrir une autre
+# scene sans toucher au code, en particulier scene_medicale.xml, generee par
+# objets_medicaux.py avec les objets modelises :
+#   SCENE=scene_medicale.xml python3 voir_traj.py 1 --physique
+SCENE = os.environ.get("SCENE", "scene_tars.xml")
+M = mujoco.MjModel.from_xml_path(SCENE)
 D = mujoco.MjData(M)
 njn = lambda j: mujoco.mj_id2name(M, mujoco.mjtObj.mjOBJ_JOINT, j) or ""
 nbn = lambda i: mujoco.mj_id2name(M, mujoco.mjtObj.mjOBJ_BODY, i) or ""

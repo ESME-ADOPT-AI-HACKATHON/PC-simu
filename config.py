@@ -25,8 +25,8 @@ CASES = {
 #   ouverture(q) = 2q + 0.04588, pour q de -0.023 a 0.0245, soit 0 a 94.9 mm
 #   emprise des mors = 0.029 m d'epaisseur x (ouverture + 0.032) m
 #   74 mm d'engagement avant que le corps de la pince n'atteigne une cloison
-PINCE = dict(q_min=-0.023, q_max=0.0245, ouverture_0=0.04588,
-             ouverture_max=0.0949, mors_epaisseur=0.029, mors_hors_tout=0.032,
+PINCE = dict(q_min=-0.03, q_max=0.041, ouverture_0=0.0,
+             ouverture_max=0.08194, mors_epaisseur=0.029, mors_hors_tout=0.0302,
              mors_longueur=0.066, engagement=0.074, jeu=0.004)
 
 # Cylindres de test, un par case, dimensionnes sur l'ouverture utilisable.
@@ -36,7 +36,7 @@ CYL = dict(jeu_objet=0.008, diam_min=0.020, diam_max=0.060,
 
 # Hauteur de transit, absolue, au-dessus du fond du plateau. Remplace
 # h_survol, qui se comptait au-dessus du sommet de chaque objet.
-TRANSIT = 0.20
+TRANSIT = 0.08
 
 CEINTURE = dict(pos=(-0.145, 0.0, 0.015), demi=0.038, prof=0.040,
                 paroi=0.004, ys=(-0.094, 0.0, 0.094), densite=500)
@@ -56,17 +56,18 @@ OBJETS = [
 
 CANETTES = dict(n=3, r=0.033, demi_h=0.0575, masse=0.330, rgba="0.80 0.75 0.20 1")
 
-PRISE = dict(dzg=0.0, marge=0.0, serrage=0.021, contact="renforce",
+PRISE = dict(dzg=0.0, marge=0.0, serrage=0.0244, contact="renforce",
              deport=0.28, h_survol=0.25, h_pre=0.03, h_levee=0.15, ouverture_bras=0.9)
 
 CONTACT_OBJET = dict(condim=4, friction=(1.0, 0.02, 0.001))
 CONTACT_MAIN = dict(condim=6, friction=(2.0, 0.05, 0.002))
 
-# Keyframe "stand" du G1 : base libre 7, jambes et taille 15, bras gauche 7,
-# pince gauche 2, bras droit 7, pince droite 2. Les pinces sont au repos,
-# q = 0, soit 45.9 mm d'ouverture. Ne pas modifier a la main.
-QPOS_ROBOT = ("0 0 0.79 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 0.2 0 1.28 "
-              "0 0 0 0 0 0.2 -0.2 0 1.28 0 0 0 0 0")
+# Keyframe "stand" du G1-D : bras gauche 7, pince gauche 2, bras
+# droit 7, pince droite 2, soit 18 ddl. Ni base libre, ni jambes,
+# ni taille : le torse du G1-D est fixe par construction. Les
+# pinces sont a mi-course, 41 mm : sur ce modele q = 0 est pince
+# FERMEE. Ne pas modifier a la main.
+QPOS_ROBOT = "0.2 0.2 0 1.28 0 0 0 0.0205 0.0205 0.2 -0.2 0 1.28 0 0 0 0.0205 0.0205"
 
 # Direction d'approche par objet. "lateral" = par l'exterieur du corps (defaut),
 # "epaule" = dans l'axe epaule-objet, valable seulement pour les objets eloignes.
@@ -92,7 +93,7 @@ POCHE = {}
 
 # Pilote de main. "dex1_mujoco" pour le banc, "dex1_dds" sur le robot
 # une fois le canal RS-485 ecrit.
-PILOTE_MAIN = "dex1_mujoco"
+PILOTE_MAIN = "dex1d_mujoco"
 
 # Hauteur des postures d'approche au-dessus du fond du plateau. Le bras
 # monte la, se deplace a l'horizontale jusqu'au-dessus de la case, puis

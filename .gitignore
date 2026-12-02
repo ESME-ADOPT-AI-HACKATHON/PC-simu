@@ -38,3 +38,13 @@ SOLVEUR.md
 *.mains
 *.py.*
 *.xml.*
+meshes_g1d
+*.avant_*
+objets_medicaux.xml
+g1_tars_medical.xml
+scene_medicale.xml
+meshes_g1d
+*.avant_*
+objets_medicaux.xml
+g1_tars_medical.xml
+scene_medicale.xml

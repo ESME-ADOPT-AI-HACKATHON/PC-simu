@@ -419,7 +419,11 @@ class Dex1Mujoco(Main):
                                     f"{side}_dex1_finger_joint_2")]
         assert len(self.joints) == 2, (
             f"attendu 2 glissieres de pince cote {side}, trouve {len(self.joints)}")
-        self.act = [act[j] for j in self.joints]
+        # Un mors peut n'avoir aucun actionneur et suivre l'autre par une
+        # contrainte d'egalite, c'est le cas du G1-D : on ne garde que les
+        # actionneurs qui existent au lieu de lever un KeyError.
+        self.act = [act[j] for j in self.joints if j in act]
+        assert self.act, f"aucun actionneur de pince cote {side}"
         self.qadr = [m.jnt_qposadr[j] for j in self.joints]
         self.poignet = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY,
                                          f"{side}_wrist_yaw_link")
@@ -502,6 +506,33 @@ class Dex1Mujoco(Main):
         return bool(self.contacts())
 
 
+class Dex1dMujoco(Dex1Mujoco):
+    """Pince Dex1-1 du modele G1-D de l'equipe, models/g1_dex1.xml.
+
+    Trois differences avec le bloc Dex1 de mujoco_menagerie, toutes mesurees
+    par sonde_g1d.py :
+
+      - un seul actionneur par pince, {cote}_gripper, sur finger_joint_1. Le
+        mors 2 suit par une contrainte d'egalite jointe, polycoef "0 1 0 0 0"
+        et solref "0.005 1".
+      - q = 0 est pince FERMEE, pas 45.9 mm d'ouverture. L'ouverture vaut 2q,
+        course du joint 0 a 0.041, soit 0 a 81.97 mm.
+      - la sur-fermeture passe par le ctrlrange, qui descend a -0.03 sous la
+        butee basse du joint. Q_MIN est la borne de COMMANDE et non celle du
+        joint : avec 0, toute consigne de serrage serait ecretee et la pince
+        ne serrerait jamais.
+
+    Rien d'autre a reecrire : q_de, mesure, serrer_a, plage et geometrie de
+    Dex1Mujoco sont deja ecrits en fonction de ces quatre constantes. Avec
+    OUV_0 = 0, q_de rend bien ouverture/2.
+    """
+
+    nom = "dex1d_mujoco"
+    OUV_0 = 0.0              # ouverture a q = 0 : pince fermee
+    OUV_MAX = 0.08194        # mesure sur les pads, 81.97 mm
+    Q_MIN, Q_MAX = -0.03, 0.041   # bornes de COMMANDE, pas du joint
+
+
 class Dex1Dds(Dex1Mujoco):
     """Pince Dex1-1 reelle. NON ECRIT, et volontairement.
 
@@ -521,7 +552,8 @@ class Dex1Dds(Dex1Mujoco):
 
 
 PILOTES = {Dex3Mujoco.nom: Dex3Mujoco, Dex3Dds.nom: Dex3Dds,
-           Dex1Mujoco.nom: Dex1Mujoco, Dex1Dds.nom: Dex1Dds}
+           Dex1Mujoco.nom: Dex1Mujoco, Dex1Dds.nom: Dex1Dds,
+           Dex1dMujoco.nom: Dex1dMujoco}
 
 
 def main(m, d, side, pilote=None):

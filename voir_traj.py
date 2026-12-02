@@ -6,6 +6,8 @@
     python3 voir_traj.py 5 --lent     au ralenti
     python3 voir_traj.py 5 --pose 25  fige le bras sur le point 25 et attend
     python3 voir_traj.py --muet       sans viewer, juste la table
+    python3 voir_traj.py 5 --physique physique reelle, marqueurs de visee
+    python3 voir_traj.py 5 --physique --libre   sans arret a la fermeture
 
 Marqueurs dans la vue :
     vert   point de passage atteint a moins de 5 mm
@@ -23,9 +25,11 @@ import config as C
 import ik
 import tars as T
 import prendre as P
+import pilote_corps
 
 VERT, ORANGE, ROUGE, BLEU = ((0.2, .85, .3, 1), (1, .65, 0, 1),
                              (.9, .15, .15, 1), (.2, .5, 1, 1))
+MAGENTA, CYAN = (1, .2, .9, 1), (0, 1, 1, 1)
 
 
 def couleur(e, i, i_prise):
@@ -169,15 +173,129 @@ def jouer(v, pl, lent, pose=None, depuis_repos=False, case=None):
     print("    >> fin")
 
 
+def _bille(v, p, coul, r=0.006):
+    """Une sphere de plus dans la scene utilisateur du viewer."""
+    if v is None or v.user_scn.ngeom >= v.user_scn.maxgeom:
+        return
+    g = v.user_scn.geoms[v.user_scn.ngeom]
+    mujoco.mjv_initGeom(g, mujoco.mjtGeom.mjGEOM_SPHERE,
+                        np.array([r, 0, 0]), np.asarray(p, float),
+                        np.eye(3).flatten(), np.array(coul, dtype=np.float32))
+    v.user_scn.ngeom += 1
+
+
+def entrefer(side):
+    """(milieu reel de l'entrefer en repere monde, ecartement des mors).
+
+    Mesure sur les meshes de collision par mj_geomDistance, qui rend les deux
+    points les plus proches des deux mors. Ne jamais prendre la moyenne des
+    origines des deux geoms : les deux mors sont deux meshes differents.
+    """
+    g1, g2 = T.MAINS[side].bouts
+    ft = np.zeros(6)
+    e = mujoco.mj_geomDistance(T.M, T.D, g1, g2, 0.3, ft)
+    return (ft[:3] + ft[3:]) / 2.0, float(e)
+
+
+def rapport(nom, side, cible, mil, ecart):
+    """Ecart decompose dans le repere de la pince.
+
+    Le site {cote}_tcp n'a pas de rotation propre dans wrist_yaw_link : sa
+    colonne y est la direction d'ouverture des mors, sa colonne x leur
+    profondeur. Un ecart de 10 mm le long des mors fait rater la prise, le
+    meme ecart en profondeur ne se voit pas : les mors font 66 mm de long.
+    """
+    s = T.sid(f"{side}_tcp")
+    R = T.D.site_xmat[s].reshape(3, 3)
+    tcp = T.D.site_xpos[s].copy()
+    print(f"\n  {nom} : instant de fermeture, bras {side}")
+    print(f"  {'ecart':18}{'mors':>9}{'prof':>9}{'vert':>9}{'norme':>9}  (mm)")
+    for lbl, p in (("tcp - vise", tcp - cible), ("entrefer - vise", mil - cible),
+                   ("entrefer - tcp", mil - tcp)):
+        print(f"  {lbl:18}{R[:, 1] @ p * 1000:9.1f}{R[:, 0] @ p * 1000:9.1f}"
+              f"{p[2] * 1000:9.1f}{np.linalg.norm(p) * 1000:9.1f}")
+    print(f"  ecartement des mors {ecart * 1000:.1f} mm")
+    print("  cyan sur bleu et magenta a cote  -> le TCP n'est pas le centre "
+          "de serrage")
+    print("  cyan deja a cote du bleu         -> la physique n'atteint pas "
+          "la consigne")
+
+
+def jouer_physique(pl, cible, nom, stop=True):
+    """Rejoue la saisie avec la physique et montre ou la pince ferme vraiment.
+
+    Passe par tars.executer inchange, avec son propre pilote de corps : meme
+    rampe, memes durees, meme physique que prendre.py. Seul ajout, un crochet
+    sur `pas` qui redessine les trois marqueurs et fige la vue au premier pas
+    ou la consigne de pince quitte sa valeur de pre-ouverture.
+    """
+    side = pl["side"]
+    h = T.MAINS[side]
+    c = pilote_corps.corps(T.M, T.D, vue=True)
+    x_pre = h.serrer_a(min(0.094, pl.get("diam", 0.03) + 0.012))[0]
+    q_pre = h.q_de(0.0 if x_pre is None else x_pre)
+    a0 = h.act[0]
+    fige, cpt = [], [0]
+    saut = 12
+    if "--saut" in sys.argv:
+        saut = max(1, int(sys.argv[sys.argv.index("--saut") + 1]))
+    pas0 = c.pas
+
+    def pas(k=1):
+        """Avance la physique et ne dessine qu'un pas sur `saut`, jusqu'a ce
+        que la pince commence a se fermer. mj_step est appele directement :
+        la simulation est identique, c'est le rendu et le sommeil de
+        CorpsMujoco.pas qui sautent."""
+        for _ in range(k):
+            mujoco.mj_step(T.M, T.D)
+            cpt[0] += 1
+            serre = abs(float(T.D.ctrl[a0]) - q_pre) > 1e-6
+            if c.v is None:
+                continue
+            if not serre and not fige and cpt[0] % saut:
+                continue
+            c.v.user_scn.ngeom = 0
+            _bille(c.v, cible, BLEU, 0.008)
+            _bille(c.v, T.D.site_xpos[T.sid(f"{side}_tcp")], CYAN)
+            mil, ecart = entrefer(side)
+            _bille(c.v, mil, MAGENTA)
+            c.v.sync()
+            if serre or fige:
+                time.sleep(0.002)
+            if not fige and serre:
+                fige.append(1)
+                rapport(nom, side, cible, mil, ecart)
+                if stop:
+                    input("  entree pour laisser la pince se fermer...")
+
+    c.pas = pas
+    try:
+        r = T.executer(pl, objet=nom, corps=c)
+    finally:
+        c.pas = pas0
+    _m, ecart = entrefer(side)
+    print(f"  apres fermeture : entrefer {ecart * 1000:.1f} mm, "
+          f"contact {r['contact']}, pts {r['pts']}")
+    if "levee" in r:
+        print(f"  levee {r['levee'] * 1000:.1f} mm, "
+              f"inclinaison {r['incl']:.1f} deg")
+    if stop:
+        input("  entree pour fermer la vue...")
+    c.liberer()
+    c.fermer()
+    return r
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("-")]
     lent = "--lent" in sys.argv
     muet = "--muet" in sys.argv
+    phys = "--physique" in sys.argv
     pose = None
     if "--pose" in sys.argv:
         pose = int(sys.argv[sys.argv.index("--pose") + 1])
     cases = [int(args[0])] if args else sorted(C.CASES)
-    v = None if muet else mujoco.viewer.launch_passive(T.M, T.D)
+    v = None if (muet or phys) else mujoco.viewer.launch_passive(T.M, T.D)
     try:
         for k in cases:
             nom = C.CASES[k]["nom"]
@@ -188,6 +306,11 @@ def main():
                 print(f"\n{nom} : {pl['etat']}")
                 continue
             table(nom, pl)
+            if phys:
+                pl["case"] = k
+                jouer_physique(pl, pos + np.array([0.0, 0.0, pr.dzg]), nom,
+                               stop="--libre" not in sys.argv)
+                continue
             if v is not None:
                 try:
                     marqueurs(v, pl)

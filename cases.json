@@ -23,7 +23,7 @@
         0.058,
         0.185
       ],
-      "ouverture_max": 0.0949,
+      "ouverture_max": 0.0819,
       "angle_mors": 90,
       "cylindre": [
         0.042,
@@ -46,11 +46,11 @@
         0.081,
         0.07
       ],
-      "ouverture_max": 0.041,
+      "ouverture_max": 0.0428,
       "angle_mors": 0,
       "cylindre": [
-        0.033,
-        0.0726
+        0.0348,
+        0.0766
       ]
     },
     "3": {
@@ -69,11 +69,11 @@
         0.083,
         0.07
       ],
-      "ouverture_max": 0.043,
+      "ouverture_max": 0.0448,
       "angle_mors": 0,
       "cylindre": [
-        0.035,
-        0.077
+        0.0368,
+        0.081
       ]
     },
     "4": {
@@ -92,7 +92,7 @@
         0.138,
         0.163
       ],
-      "ouverture_max": 0.0949,
+      "ouverture_max": 0.0819,
       "angle_mors": 90,
       "cylindre": [
         0.06,
@@ -115,10 +115,10 @@
         0.105,
         0.1
       ],
-      "ouverture_max": 0.065,
+      "ouverture_max": 0.0668,
       "angle_mors": 0,
       "cylindre": [
-        0.057,
+        0.0588,
         0.09
       ]
     },
@@ -138,7 +138,7 @@
         0.059,
         0.1
       ],
-      "ouverture_max": 0.06,
+      "ouverture_max": 0.0618,
       "angle_mors": 90,
       "cylindre": [
         0.043,
@@ -161,7 +161,7 @@
         0.173,
         0.073
       ],
-      "ouverture_max": 0.0949,
+      "ouverture_max": 0.0819,
       "angle_mors": 0,
       "cylindre": [
         0.057,
@@ -184,11 +184,11 @@
         0.057,
         0.073
       ],
-      "ouverture_max": 0.033,
+      "ouverture_max": 0.0348,
       "angle_mors": 90,
       "cylindre": [
-        0.025,
-        0.055
+        0.0268,
+        0.059
       ]
     },
     "9": {
@@ -207,7 +207,7 @@
         0.14,
         0.095
       ],
-      "ouverture_max": 0.0949,
+      "ouverture_max": 0.0819,
       "angle_mors": 0,
       "cylindre": [
         0.06,

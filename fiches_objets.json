@@ -1,0 +1,58 @@
+{
+  "seringue": {
+    "case": 1,
+    "diam": 0.022,
+    "angle": 0.0,
+    "pos": [
+      0.2029,
+      -0.1658,
+      0.732
+    ],
+    "dzg": 0.02331,
+    "demi_h": 0.0353,
+    "serrage": null,
+    "note": ""
+  },
+  "gaz": {
+    "case": 2,
+    "diam": 0.03,
+    "angle": 90.0,
+    "pos": [
+      0.1544,
+      -0.0863,
+      0.736
+    ],
+    "dzg": 0.01931,
+    "demi_h": 0.0353,
+    "serrage": 1e-09,
+    "note": "objet mou deja pince : ne pas fermer sous 30 mm"
+  },
+  "rouleau": {
+    "case": 8,
+    "diam": 0.035,
+    "angle": 90.0,
+    "pos": [
+      0.3509,
+      0.0167,
+      0.7335
+    ],
+    "dzg": 0.02181,
+    "demi_h": 0.0353,
+    "serrage": null,
+    "note": "serrer le diametre exterieur, 35 mm > ouverture_max case 8"
+  },
+  "ciseaux": {
+    "case": 9,
+    "diam": 0.012,
+    "angle": 57.75,
+    "pos": [
+      0.33467,
+      0.13003,
+      0.726
+    ],
+    "dzg": 0.02931,
+    "demi_h": 0.0353,
+    "serrage": null,
+    "note": "corps plastique pres du pivot"
+  }
+}

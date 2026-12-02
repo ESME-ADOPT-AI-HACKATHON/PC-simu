@@ -43,6 +43,8 @@ Chaque etape sort une cause, jamais un simple faux : la machine a etats doit
 pouvoir dire a l'operateur ce qui a rate.
 """
 from dataclasses import dataclass, asdict
+import json
+import pathlib
 import sys
 import numpy as np
 import mujoco
@@ -66,6 +68,14 @@ SEUIL_INCL = 25.0       # inclinaison maxi de l'objet en main, en degres
 # pose est connue par construction en simulation comme sur le robot.
 CASES = {k: f"comp_{k}" for k in C.CASES}
 
+# Fiches des objets modelises, ecrites par fiches_objets.py depuis le depot
+# thomas et la scene generee. Absent = toutes les cases gardent le cylindre de
+# test de build_scene.py. Une case presente ici prend son diametre, son angle
+# de mors et surtout son POINT de prise de la fiche : la seringue se saisit au
+# milieu de son corps, 9 mm du centre de sa case, pas au centre.
+_f = pathlib.Path(__file__).resolve().parent / "fiches_objets.json"
+FICHES = json.loads(_f.read_text()) if _f.exists() else {}
+
 
 @dataclass
 class Prise:
@@ -83,12 +93,26 @@ class Prise:
 
 
 def prises_du_banc():
-    """Fiche par case, reconstituee depuis config.CASES et la geometrie de la
-    pince. Une seule source de verite, pas deux jeux de valeurs qui derivent."""
+    """Fiche par case. Un objet modelise prend ses cotes de fiches_objets.json,
+    une case sans objet modelise garde le cylindre de test de geom_case().
+    Une seule source de verite dans les deux cas, pas deux jeux de valeurs qui
+    derivent."""
     p = {}
     for k in sorted(C.CASES):
+        nom = C.CASES[k]["nom"]
         _W, _D, _ouv, ang, dia, h = B.geom_case(k)
-        p[C.CASES[k]["nom"]] = Prise(diam=dia, demi_h=h / 2.0, angle=ang)
+        fi = FICHES.get(nom)
+        if fi is None:
+            p[nom] = Prise(diam=dia, demi_h=h / 2.0, angle=ang)
+        else:
+            # serrage : None = valeur globale PRISE["serrage"], une valeur
+            # minuscule = ne pas serrer du tout, pour un objet mou deja pince.
+            # dzg remonte le TCP pour que le bout des mors rase le fond de la
+            # case au lieu de le traverser : les objets modelises sont plats et
+            # les mors descendent 33 mm sous le TCP.
+            p[nom] = Prise(diam=fi["diam"], demi_h=fi["demi_h"],
+                           dzg=fi["dzg"], angle=fi["angle"],
+                           serrage=fi["serrage"] or 0.0)
     return p
 
 
@@ -108,6 +132,11 @@ def pose_case(case, prise):
     s = T.sid(nom)
     if s < 0:
         return None
+    fi = FICHES.get(C.CASES[case]["nom"]) if case in C.CASES else None
+    if fi is not None:
+        # Point de prise releve sur le site {nom}_prise de la scene generee,
+        # donc deja place et oriente comme l'objet. Rien a reconstruire.
+        return np.array(fi["pos"], float)
     mujoco.mj_resetDataKeyframe(T.M, T.D, 0)
     mujoco.mj_forward(T.M, T.D)
     p = T.D.site_xpos[s].copy()
