@@ -90,6 +90,77 @@ class Prise:
     poche: tuple = None         # (dx, dy, dz), optionnel
     serrage: float = 0.0        # surplus de fermeture, 0 = valeur globale
     angle: float = 0.0          # angle des mors en degres, impose par la case
+    ouv_pre: float = 0.0        # ouverture pendant la descente, m, 0 = diam+12mm
+
+
+# Jeu laisse entre la face exterieure des mors et chaque paroi de la case.
+GARDE_PAROI = getattr(C, "GARDE_PAROI", 0.001)
+# Seuils de confort sur le jeu entre chaque mors et l'objet, en metres.
+CONFORT = getattr(C, "CONFORT", dict(confortable=0.005, serre=0.002,
+                                     au_poil=0.0005))
+
+
+def centre_case(case):
+    """Centre de la case en repere monde, a la keyframe."""
+    mujoco.mj_resetDataKeyframe(T.M, T.D, 0)
+    mujoco.mj_forward(T.M, T.D)
+    return T.D.site_xpos[T.sid(f"comp_{case}")][:2].copy()
+
+
+def ouverture_dispo(case, xy, angle):
+    """Plus grande ouverture de pince qui tienne dans la case visee.
+
+    L'empreinte des mors ouverts est un rectangle de (ouverture + hors-tout)
+    selon la direction d'ouverture, sur l'epaisseur des mors en travers,
+    centre sur le point de prise xy et tourne de `angle`. On cherche la plus
+    grande ouverture pour laquelle ses quatre coins restent dans la case a
+    GARDE_PAROI des parois. Exact pour un angle oblique et un point de prise
+    decale du centre.
+
+    Renvoie (ouverture en m, limite) ou limite vaut "case", "pince" ou
+    "epaisseur" si meme pince fermee les mors ne tiennent pas en travers.
+    """
+    Q = C.PINCE
+    c = C.CASES[case]
+    W = c["u"][1] - c["u"][0]          # largeur laterale, selon y monde
+    D = c["v"][1] - c["v"][0]          # profondeur, selon x monde
+    cx, cy = centre_case(case)
+    lo = np.array([cx - D / 2.0, cy - W / 2.0]) + GARDE_PAROI
+    hi = np.array([cx + D / 2.0, cy + W / 2.0]) - GARDE_PAROI
+    a = np.radians(angle)
+    u = np.array([np.sin(a), np.cos(a)])   # direction d'ouverture, cf plan_prise
+    b = np.array([-u[1], u[0]])
+    e = Q["mors_epaisseur"] / 2.0
+    p = np.asarray(xy, float)
+    demi = np.inf
+    for k in range(2):
+        reste = min(hi[k] - p[k], p[k] - lo[k]) - e * abs(b[k])
+        if reste < 0.0:
+            return 0.0, "epaisseur"
+        if abs(u[k]) > 1e-9:
+            demi = min(demi, reste / abs(u[k]))
+    ouv = 2.0 * demi - Q["mors_hors_tout"]
+    if ouv >= Q["ouverture_max"]:
+        return float(Q["ouverture_max"]), "pince"
+    return float(max(0.0, ouv)), "case"
+
+
+def marges(case):
+    """Jeu disponible pour la prise d'une case, et son verdict."""
+    nom = C.CASES[case]["nom"]
+    pr = PRISES[nom]
+    j = (pr.ouv_pre - pr.diam) / 2.0
+    v = ("confortable" if j >= CONFORT["confortable"] else
+         "serre" if j >= CONFORT["serre"] else
+         "au poil" if j >= CONFORT["au_poil"] else "impossible")
+    c = C.CASES[case]
+    return dict(case=case, nom=nom, diam=pr.diam, ouv=pr.ouv_pre,
+                limite=_LIMITE.get(nom, "?"), jeu=j, verdict=v,
+                angle=pr.angle, modele=nom in FICHES,
+                taille=(c["u"][1] - c["u"][0], c["v"][1] - c["v"][0]))
+
+
+_LIMITE = {}
 
 
 def prises_du_banc():
@@ -112,7 +183,13 @@ def prises_du_banc():
             # les mors descendent 33 mm sous le TCP.
             p[nom] = Prise(diam=fi["diam"], demi_h=fi["demi_h"],
                            dzg=fi["dzg"], angle=fi["angle"],
-                           serrage=fi["serrage"] or 0.0)
+                           serrage=fi["serrage"] or 0.0,
+)
+        # Pre-ouverture : la plus grande qui tienne dans LA case visee, autour
+        # du vrai point de prise. Meme regle pour un objet modelise et pour un
+        # cylindre de test.
+        xy = np.array(fi["pos"][:2]) if fi is not None else centre_case(k)
+        p[nom].ouv_pre, _LIMITE[nom] = ouverture_dispo(k, xy, p[nom].angle)
     return p
 
 
@@ -151,7 +228,7 @@ def prendre(case, prise, vue=False, objet=None, apres_reset=None):
     pos = pose_case(case, prise)
     if pos is None:
         return dict(etat="case_inconnue", case=case)
-    pl = T.plan_prise(pos, asdict(prise))
+    pl = T.plan_prise(pos, asdict(prise), case=case)
     pl["case"] = case        # pour que executer joue l'approche
     base = dict(case=case, objet=objet, side=pl["side"])
     if not pl["ok"]:

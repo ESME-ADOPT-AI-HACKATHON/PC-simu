@@ -43,6 +43,10 @@ Sorties, par objet, dans fiches_objets.json :
     dzg       remontee du TCP au-dessus du point de prise
     demi_h    hauteur du TCP au-dessus du fond de la case, dzg compris
     serrage   surplus de fermeture, pour les objets mous
+
+L'ouverture de la pince pendant la descente n'est PAS ici : elle depend de la
+case visee et de la vraie forme de l'objet, elle est calculee par
+prendre.ouverture_dispo() et mesuree par marges.py.
 """
 import json
 import math
@@ -121,8 +125,7 @@ def main():
     print(f"bout des mors a {mors*1000:.1f} mm sous le TCP, garde de "
           f"{GARDE*1000:.0f} mm au fond\n")
     out = {}
-    print(f"{'objet':22}{'diam_mm':>9}{'angle':>7}{'h_prise':>9}{'dzg_mm':>8}"
-          f"{'ecart_mm':>10}  jeu des mors dans la case")
+    print(f"{'objet':22}{'diam_mm':>9}{'angle':>7}{'h_prise':>9}{'dzg_mm':>8}")
     for nom, obj in med.items():
         k = case_de.get(nom)
         s, b = sid(f"{nom}_prise"), bid(nom)
@@ -155,11 +158,6 @@ def main():
         W, D = C.CASES[k]["u"][1] - C.CASES[k]["u"][0], \
                C.CASES[k]["v"][1] - C.CASES[k]["v"][0]
         Q = C.PINCE
-        large = float(pr["largeur"]) + Q["mors_hors_tout"]
-        epais = Q["mors_epaisseur"]
-        # angle 0 : ouverture selon y, soit la largeur u de la case
-        cote_ouv, cote_ep = (W, D) if ang < 45 or ang > 135 else (D, W)
-        jeu = min(cote_ouv - large, cote_ep - epais) / 2.0
         out[nom] = dict(case=k, diam=round(float(pr["largeur"]), 5),
                         angle=round(ang, 2),
                         pos=[round(float(v), 5) for v in p],
@@ -167,15 +165,14 @@ def main():
                         demi_h=round(h + dzg, 5),
                         serrage=ser, note=pr.get("note", ""))
         print(f"  {nom:20}{pr['largeur']*1000:9.1f}{ang:7.1f}{h*1000:9.1f}"
-              f"{dzg*1000:8.1f}{np.linalg.norm(p[:2]-centre)*1000:10.1f}  "
-              f"{jeu*1000:+.1f} mm de chaque cote"
-              f"{'' if jeu > 0 else '   NE PASSE PAS'}")
+              f"{dzg*1000:8.1f}")
         if pr.get("note"):
             print(f"      {pr['note']}")
 
     (ICI / "fiches_objets.json").write_text(json.dumps(out, indent=2) + "\n")
     print(f"\nfiches_objets.json ecrit, {len(out)} objets. "
           "Les autres cases gardent leur cylindre de test.")
+    print("Jeu des mors dans chaque case : python3 marges.py")
 
 
 if __name__ == "__main__":

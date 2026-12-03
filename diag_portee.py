@@ -77,7 +77,7 @@ def sonder(k):
         print(f"case {k} {nom} : introuvable")
         return
     from dataclasses import asdict
-    pl = T.plan_prise(pos, asdict(pr))
+    pl = T.plan_prise(pos, asdict(pr), case=k)
     if not pl["ok"]:
         print(f"case {k} {nom} : {pl['etat']}")
         return

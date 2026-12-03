@@ -219,6 +219,30 @@ def rapport(nom, side, cible, mil, ecart):
           "de serrage")
     print("  cyan deja a cote du bleu         -> la physique n'atteint pas "
           "la consigne")
+    contacts_bras(side)
+
+
+def contacts_bras(side):
+    """Contacts entre un corps du bras ou de la pince et tout le reste."""
+    m, d = T.M, T.D
+    nb = lambda i: mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, i) or "?"
+    ng = lambda i: mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, i) or f"geom{i}"
+    cle = (f"{side}_shoulder", f"{side}_elbow", f"{side}_wrist", f"{side}_dex1")
+    vus = []
+    for c in d.contact[:d.ncon]:
+        b1, b2 = nb(m.geom_bodyid[c.geom1]), nb(m.geom_bodyid[c.geom2])
+        a1, a2 = any(k in b1 for k in cle), any(k in b2 for k in cle)
+        if a1 == a2:
+            continue
+        g_bras, g_autre = (c.geom1, c.geom2) if a1 else (c.geom2, c.geom1)
+        vus.append((nb(m.geom_bodyid[g_bras]), ng(g_bras),
+                    nb(m.geom_bodyid[g_autre]), ng(g_autre), -c.dist * 1000))
+    if not vus:
+        print("  contacts du bras : aucun")
+        return
+    print("  contacts du bras :")
+    for bb, gb, ba, ga, p in sorted(vus, key=lambda x: -x[4]):
+        print(f"    {bb:28} {gb:30} -> {ba:16} {ga:22} {p:6.1f} mm")
 
 
 def jouer_physique(pl, cible, nom, stop=True):
@@ -232,13 +256,24 @@ def jouer_physique(pl, cible, nom, stop=True):
     side = pl["side"]
     h = T.MAINS[side]
     c = pilote_corps.corps(T.M, T.D, vue=True)
-    x_pre = h.serrer_a(min(0.094, pl.get("diam", 0.03) + 0.012))[0]
+    x_pre = h.serrer_a(min(0.094, pl.get("ouv_pre")
+                             or pl.get("diam", 0.03) + 0.012))[0]
     q_pre = h.q_de(0.0 if x_pre is None else x_pre)
     a0 = h.act[0]
     fige, cpt = [], [0]
     saut = 12
     if "--saut" in sys.argv:
         saut = max(1, int(sys.argv[sys.argv.index("--saut") + 1]))
+    # --lent : temps reel. --ralenti N : N fois plus lent que le temps reel.
+    # Dans les deux cas chaque pas est dessine, sinon on ne voit rien.
+    ralenti = 1.0 if "--lent" in sys.argv else 0.0
+    if "--ralenti" in sys.argv:
+        try:
+            ralenti = float(sys.argv[sys.argv.index("--ralenti") + 1])
+        except (IndexError, ValueError):
+            ralenti = 1.0
+    if ralenti:
+        saut = 1
     pas0 = c.pas
 
     def pas(k=1):
@@ -260,7 +295,9 @@ def jouer_physique(pl, cible, nom, stop=True):
             mil, ecart = entrefer(side)
             _bille(c.v, mil, MAGENTA)
             c.v.sync()
-            if serre or fige:
+            if ralenti:
+                time.sleep(T.M.opt.timestep * ralenti)
+            elif serre or fige:
                 time.sleep(0.002)
             if not fige and serre:
                 fige.append(1)
@@ -301,7 +338,7 @@ def main():
             nom = C.CASES[k]["nom"]
             pr = P.PRISES[nom]
             pos = P.pose_case(k, pr)
-            pl = T.plan_prise(pos, asdict(pr))
+            pl = T.plan_prise(pos, asdict(pr), case=k)
             if not pl["ok"]:
                 print(f"\n{nom} : {pl['etat']}")
                 continue

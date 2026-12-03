@@ -184,7 +184,7 @@ def prise_de_config(cible, dzg=None):
                 serrage=getattr(C, "SERRAGE", {}).get(cible, 0.0))
 
 
-def plan_prise(pos, pr, side=None):
+def _plan_une(pos, pr, side=None):
     """Planifie une saisie depuis une position de centre d'objet et un
     enregistrement de prise.
 
@@ -259,11 +259,25 @@ def plan_prise(pos, pr, side=None):
         e_lev = pp + np.array([0, 0, P["h_levee"]])
     desc = [e_pre + (pd - e_pre) * (k / NS) for k in range(1, NS + 1)]
     mont = [pp + (e_lev - pp) * (k / NS) for k in range(1, NS + 1)]
-    # Le degagement lateral est un point de transit : y imposer l'orientation de
-    # prise complete sur-contraint le bras, qui s'y vrille puis se detord d'un
-    # coup au point suivant. Seul l'axe des doigts y est contraint, la rotation
-    # autour de cet axe reste libre, ce qui rend le point atteignable.
-    etapes = ([(e_lat, None, (ik.AX_DOIGTS, ax_transit)), (e_pre, Rd, None)]
+    # Contrainte au point de transit, et elle depend de l'approche.
+    #
+    # "lateral" et "epaule" : le transit est deporte sur le cote de l'objet,
+    # c'est une pose franchement differente de la prise. Y imposer
+    # l'orientation de prise sur-contraint le bras, qui s'y vrille puis se
+    # detord d'un coup au point suivant. On n'y contraint que l'axe des
+    # doigts, la rotation autour de cet axe reste libre.
+    #
+    # "dessus" : e_lat reprend le x et le y de pd, le transit est donc a la
+    # verticale exacte du point de prise. La meme orientation y est aussi
+    # atteignable qu'a la prise, et la laisser libre est ce qui CREE la
+    # vrille : le solveur fixe le roulis au hasard, le point suivant impose
+    # l'orientation complete, et le poignet paie l'ecart d'un coup. Mesure sur
+    # les neuf cases du G1-D : l'ecart entre transit et pre-descente passe de
+    # 49-165 deg a 0, et le pire saut de toute la trajectoire de 49-165 a
+    # 1.4-15.5 deg, a precision de position inchangee.
+    ctr_transit = ((Rd, None) if app == "dessus"
+                   else (None, (ik.AX_DOIGTS, ax_transit)))
+    etapes = ([(e_lat,) + ctr_transit, (e_pre, Rd, None)]
               + [(x, Rd, None) for x in desc] + [(pp, Rd, None)]
               + [(x, Rd, None) for x in mont])
     dd = mujoco.MjData(M)
@@ -281,9 +295,53 @@ def plan_prise(pos, pr, side=None):
         diag.append(r)
         poses.append({ACT[j]: float(dd.qpos[M.jnt_qposadr[j]]) for j in BRAS[side]})
     return dict(ok=True, side=side, etat="ok", fp=fp, ff=ff, ns=NS, TP=TP,
-                diam=pr["diam"],
+                diam=pr["diam"], ouv_pre=pr.get("ouv_pre", 0.0),
                 poses=poses, err=err, erro=erro, Rd=Rd, diag=diag,
                 etapes=[x[0] for x in etapes])
+
+
+def plan_prise(pos, pr, side=None, case=None):
+    """Planifie une saisie en CHOISISSANT l'orientation de la pince.
+
+    Une pince a deux mors est symetrique d'ordre 2 : l'orientation de prise et
+    la meme tournee de 180 degres autour de l'axe des doigts donnent la meme
+    prise physique. Les deux sont resolues et la meilleure est gardee.
+
+    C'est necessaire parce que les deux pinces du G1-D sont des images miroir
+    l'une de l'autre, alors que repere_dessus() rend la meme matrice pour les
+    deux cotes : sans ce choix, un des deux bras doit se retourner le poignet
+    juste avant de descendre. Mesure : les quatre cases du bras droit veulent
+    l'orientation retournee, les cinq du gauche l'actuelle.
+
+    `case` sert a juger. Avec elle, la vrille est mesuree contre sur_case(), la
+    posture reelle d'ou part la trajectoire, ce qui est le bon critere. Sans
+    elle on se rabat sur le plus gros ecart interne au plan, qui est correle
+    mais moins sur : voir_traj.py, prendre.py et diag_portee.py la passent.
+    """
+    if pr.get("approche", "lateral") != "dessus":
+        return _plan_une(pos, pr, side)
+    cands = []
+    for tour in (0.0, 180.0):
+        p2 = dict(pr)
+        p2["angle"] = (float(pr.get("angle", 0.0)) + tour) % 360.0
+        pl = _plan_une(pos, p2, side)
+        if pl["ok"]:
+            pl["retourne"] = bool(tour)
+            cands.append(pl)
+    if not cands:
+        return _plan_une(pos, pr, side)
+    qref = sur_case(cands[0]["side"], case) if case is not None else None
+
+    def note(pl):
+        Q = np.array([x["q"] for x in pl["diag"]])
+        saut = float(np.degrees(np.abs(np.diff(Q, axis=0))).max())
+        jonc = (0.0 if qref is None else
+                max(abs(np.degrees(pl["poses"][0][a] - qref[a])) for a in qref))
+        # Une erreur au-dela du seuil d'exploitation disqualifie d'abord : une
+        # trajectoire continue qui rate l'objet de 2 cm ne vaut rien.
+        return (pl["err"] > 0.010, jonc + saut + 1e3 * pl["err"])
+
+    return min(cands, key=note)
 
 
 def plan(cible, dzg=None):
@@ -323,7 +381,10 @@ def executer(pl, vue=False, objet=None, corps=None, apres_reset=None):
     N = pl["ns"]
     ip = pl.get("i_prise", N + 2)
     # Pince pre-ouverte avant de bouger, sinon les mors frolent le cylindre.
-    x_pre = MAINS[side].serrer_a(min(0.094, pl.get("diam", 0.03) + 0.012))[0]
+    # ouv_pre : ouverture qui tient dans la case, ecrite par
+    # fiches_objets.py. A defaut, diametre + 12 mm comme avant.
+    x_pre = MAINS[side].serrer_a(min(0.094, pl.get("ouv_pre")
+                                         or pl.get("diam", 0.03) + 0.012))[0]
     x_pre = 0.0 if x_pre is None else x_pre
     for _a, _x in c_doigts(side, x_pre).items():
         D.ctrl[_a] = _x
