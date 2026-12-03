@@ -69,6 +69,51 @@ SCENE=scene_medicale.xml python3 vision.py --simu
 SCENE=scene_medicale.xml python3 vision.py --simu --bruit 10 10
 ```
 
+## La case 10, perfusion
+
+Une case virtuelle qui ne contient rien et ne sert pas a saisir : elle leve le
+bras devant le robot, main en hauteur, pour y accrocher une poche de
+perfusion.
+
+```python
+api.porter()                      # bras droit, reglages de config.PORTER
+api.porter(bras="left")
+api.porter(ouverture=0.05)        # main ouverte a 50 mm au lieu de fermee
+api.saisir_case(10)               # meme chose, adressee comme une case
+api.saisir({"case": 10, ...})     # idem depuis la vision
+```
+
+La pose est a x 0.44, y +-0.22, z 0.25 en repere torse : la main a hauteur
+d'epaule, bras tendu devant le robot et legerement en diagonale. Erreur d'IK
+0.54 mm a droite et 0.39 mm a gauche, coude a -2.2 et -3.0 deg, donc tendu.
+
+Seul l'axe des doigts est contraint, le roulis autour de lui reste libre.
+Imposer l'orientation complete coutait toute la portee : le coude pliait a
+-52 deg et la main restait a 307 mm de l'epaule pour une portee de 531. Avec
+la contrainte partielle la main va a 452 mm et le bras se tend.
+
+Le chemin va du repos directement a la pose, en interpolation articulaire
+pure, sans passer par `ciel`. Cette posture est a la verticale des cases :
+mesure faite, en passant par elle le TCP monte a x = 323 mm, en plein sur le
+plateau qui va de 66 a 334, et le jeu bras/plateau tombe a 77 mm. Sans elle le
+bras reste a 233 mm du plateau et ne le survole jamais.
+
+Elle n'est pas dans `config.CASES`, donc elle n'apparait ni dans `marges.py`
+ni dans la campagne : il n'y a rien a y mesurer. `api.case_perfusion()` rend
+son numero.
+
+Pour la regler, ajouter dans `config.py` :
+
+```python
+PORTER = dict(case=10, bras="right", x=0.44, y=0.22, z=0.25, plongee=0.0,
+              ouverture=0.0, n_haut=14, pas=70, tenue=600)
+```
+
+`plongee` est l'inclinaison de l'axe des doigts sous l'horizontale, en degres,
+0 = doigts droit devant. L'enveloppe a ete relevee : la main tient le
+millimetre jusqu'a 492 mm de l'epaule, au-dela la portee est epuisee. Le torse
+est fixe, il n'y a pas de buste pour aller chercher plus loin.
+
 ## Etats rendus
 
 | etat | sens |
@@ -124,6 +169,23 @@ Restent ouverts :
 - **harnais a sangles**, mesure infaisable au coin avant du plateau et laisse
   de cote au profit d'un plateau tenu par le bas. `HARNAIS=1` rouvre la scene
   avec les plaques pour qui veut reprendre le sujet.
+
+## Essai visuel
+
+```
+SCENE=scene_medicale.xml python3 api.py --vue            les 9 cases puis la 10
+SCENE=scene_medicale.xml python3 api.py 4 --vue          une seule
+SCENE=scene_medicale.xml python3 api.py porter --vue     la pose perfusion
+SCENE=scene_medicale.xml python3 api.py                  sans viewer, juste la table
+```
+
+Les colonnes qui comptent sont `tenu`, `pts` apres la levee et `pts_tendu`
+apres la presentation. Pour regarder une trajectoire de pres, avec les
+marqueurs de visee et le ralenti, `voir_traj.py` reste l'outil :
+
+```
+SCENE=scene_medicale.xml python3 voir_traj.py 4 --physique --libre --ralenti 3
+```
 
 ## Outils restes a la racine
 

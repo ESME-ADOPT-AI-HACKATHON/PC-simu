@@ -36,8 +36,14 @@ Contraintes heritees du banc, a connaitre avant de brancher quoi que ce soit :
     des poses de milieu de trajectoire ;
   - `saisir` est bloquant et dure quelques secondes.
 """
+import numpy as _np
+import mujoco as _mj
+
 import vision as _v
 import prendre as _p
+import tars as _t
+import ik as _ik
+import pilote_corps as _pc
 import config as _c
 
 # Tous les etats possibles de `saisir`, du plus precoce au plus tardif.
@@ -85,6 +91,8 @@ def saisir(detection, vue=False, z_vision=False):
 
     Leve KeyError si la reference est inconnue, avec la liste des connues.
     """
+    if int(detection.get("case", -1)) == case_perfusion():
+        return porter(vue=vue)
     r = _v.prendre_vu(detection, vue=vue, objet=detection["nom"],
                       z_vision=z_vision)
     return _normalise(r, detection["nom"], detection.get("case"))
@@ -94,6 +102,8 @@ def saisir_case(case, vue=False):
     """Variante sans vision : saisit ce que config.CASES dit etre dans la
     case, a sa position nominale. Sert aux essais et aux demos quand la
     vision n'est pas branchee."""
+    if int(case) == case_perfusion():
+        return porter(vue=vue)
     nom = _c.CASES[case]["nom"]
     return _normalise(_p.prendre(case, _p.PRISES[nom], vue=vue, objet=nom),
                       nom, case)
@@ -110,3 +120,115 @@ def _normalise(r, nom, case):
               "touche", "detail"):
         out[k] = r.get(k)
     return out
+
+
+# ---------------------------------------------------------------------------
+# Case virtuelle 10 : porter, pas saisir
+# ---------------------------------------------------------------------------
+
+_PORTER = dict(case=10, bras="right", x=0.44, y=0.22, z=0.25, plongee=0.0,
+               ouverture=0.0, n_haut=14, pas=70, tenue=600)
+
+
+def _cfg_porter():
+    return dict(_PORTER, **getattr(_c, "PORTER", {}))
+
+
+def case_perfusion():
+    """Numero de la case virtuelle. Elle n'est pas dans config.CASES, elle ne
+    contient aucun objet et n'apparait ni dans marges.py ni dans la campagne :
+    il n'y a rien a y mesurer."""
+    return int(_cfg_porter()["case"])
+
+
+def porter(bras=None, vue=False, ouverture=None):
+    """Leve le bras devant le robot, main en hauteur, sans passer par le
+    plateau. Sert a presenter la main pour y accrocher une poche de perfusion.
+
+    Le chemin reprend la chaine d'approche : repos -> ciel -> pose haute, en
+    interpolation articulaire pure, donc chaque articulation va de A vers B de
+    facon monotone. Le solveur ne resout que la pose finale, et elle est hors
+    du volume du plateau.
+
+    Rend un dictionnaire de la meme forme que `saisir`, avec `etat` a `ok`
+    quand la pose est atteinte a moins de 5 mm, `ik_inatteignable` sinon.
+    `tenu` est toujours False : il n'y a rien a tenir.
+    """
+    cf = _cfg_porter()
+    side = bras or cf["bras"]
+    ouv = cf["ouverture"] if ouverture is None else ouverture
+    m, D = _t.M, _t.D
+
+    dd = _mj.MjData(m)
+    _mj.mj_resetDataKeyframe(m, dd, 0)
+    _mj.mj_forward(m, dd)
+    b = _mj.mj_name2id(m, _mj.mjtObj.mjOBJ_BODY, "torso_link")
+    Rt, pt = dd.xmat[b].reshape(3, 3), dd.xpos[b].copy()
+    s = 1.0 if side == "left" else -1.0
+    p = pt + Rt @ _np.array([cf["x"], s * cf["y"], cf["z"]])
+    # Seul l'axe des doigts est contraint, le roulis autour de lui reste
+    # libre. Imposer l'orientation complete coute toute la portee : le bras
+    # pliait le coude a -52 deg et la main restait a 307 mm de l'epaule pour
+    # une portee de 531. Avec la contrainte partielle il se tend, coude a
+    # -2 deg et main a 452 mm, en gardant l'IK sous le millimetre.
+    a = _np.radians(cf.get("plongee", 0.0))
+    u = Rt @ _np.array([_np.cos(a), 0.0, -_np.sin(a)])
+
+    # Le solveur part quand meme de `ciel` comme graine : c'est une posture
+    # bras leve, donc proche de la solution cherchee, et ca ne dit rien du
+    # chemin qui sera joue.
+    depart = _t.ciel(side)
+    for act, x in depart.items():
+        dd.qpos[m.jnt_qposadr[m.actuator_trnid[act, 0]]] = x
+    _mj.mj_forward(m, dd)
+    r = _ik.solve(m, dd, _ik.bras(m, side), p,
+                  axe=(_ik.AX_DOIGTS, u), eviter=side)
+    cible = {_t.ACT[j]: float(dd.qpos[m.jnt_qposadr[j]]) for j in _t.BRAS[side]}
+
+    out = dict(etat="ok", objet=None, case=int(cf["case"]), bras=side,
+               tenu=False, pts=0, pts_tendu=0, err_mm=r["ep"] * 1000.0,
+               levee_mm=None, incl=None, incl_tendu=None, err_tendu=None,
+               touche=None, detail=None)
+    if r["ep"] > 0.005:
+        out["etat"] = "ik_inatteignable"
+        return out
+
+    c = _pc.corps(m, D, vue=vue)
+    try:
+        # Pas de passage par `ciel` : cette posture est a la verticale des
+        # cases, le bras survolerait le plateau pour rien. Mesure : avec
+        # ciel le TCP monte a x = 323 mm, en plein sur le plateau qui va de
+        # 66 a 334, et le jeu tombe a 77 mm ; sans lui le bras reste a
+        # 233 mm du plateau. On va donc du repos directement a la pose.
+        n = int(cf["n_haut"])
+        etapes = [_t.c_ouverte(side), cible]
+        prec = etapes[0]
+        c.rampe(prec, n, 0)
+        for suiv in etapes[1:]:
+            for q, _pen in [(_t._droite(side, prec, suiv, n)[0], None)]:
+                for qq in q:
+                    c.rampe(qq, int(cf["pas"]), 0)
+            prec = suiv
+        c.rampe(_t.c_doigts(side, _t.MAINS[side].serrer_a(max(ouv, 1e-6))[0]),
+                int(cf["pas"]), int(cf["tenue"]))
+    finally:
+        c.liberer()
+        if hasattr(c, "fermer"):
+            c.fermer()
+    return out
+
+
+if __name__ == "__main__":
+    import sys
+    vue = "--vue" in sys.argv
+    args = [a for a in sys.argv[1:] if not a.startswith("-")]
+    cibles = ([case_perfusion()] if args and args[0] == "porter"
+              else [int(a) for a in args] if args
+              else sorted(_c.CASES) + [case_perfusion()])
+    print(f"{'case':>5}{'objet':>22}{'bras':>7}{'etat':>18}{'tenu':>6}"
+          f"{'levee_mm':>10}{'pts':>5}{'pts_tendu':>11}")
+    for k in cibles:
+        r = saisir_case(k, vue=vue)
+        lv = f"{r['levee_mm']:.1f}" if r["levee_mm"] is not None else "-"
+        print(f"{k:>5}{str(r['objet']):>22}{str(r['bras']):>7}{r['etat']:>18}"
+              f"{str(r['tenu']):>6}{lv:>10}{r['pts']:>5}{r['pts_tendu']:>11}")
