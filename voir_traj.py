@@ -7,7 +7,8 @@
     python3 voir_traj.py 5 --pose 25  fige le bras sur le point 25 et attend
     python3 voir_traj.py --muet       sans viewer, juste la table
     python3 voir_traj.py 5 --physique physique reelle, marqueurs de visee
-    python3 voir_traj.py 5 --physique --libre   sans arret a la fermeture
+    python3 voir_traj.py 5 --physique --libre   descente, fermeture et levee
+                                               d'un trait, sans arret
 
 Marqueurs dans la vue :
     vert   point de passage atteint a moins de 5 mm
@@ -316,8 +317,9 @@ def jouer_physique(pl, cible, nom, stop=True):
     if "levee" in r:
         print(f"  levee {r['levee'] * 1000:.1f} mm, "
               f"inclinaison {r['incl']:.1f} deg")
-    if stop:
-        input("  entree pour fermer la vue...")
+    # Toujours, meme avec --libre : celui-ci ne coupe que l'arret a la
+    # fermeture, sinon la fenetre se refermerait sur la fin de la levee.
+    input("  entree pour fermer la vue...")
     c.liberer()
     c.fermer()
     return r

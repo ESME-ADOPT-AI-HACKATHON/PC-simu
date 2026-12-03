@@ -183,7 +183,11 @@ def prises_du_banc():
             # les mors descendent 33 mm sous le TCP.
             p[nom] = Prise(diam=fi["diam"], demi_h=fi["demi_h"],
                            dzg=fi["dzg"], angle=fi["angle"],
-                           serrage=fi["serrage"] or 0.0,
+                           # config.SERRAGE passe devant la fiche : un
+                           # objet mou en vrai est rigide ici, et sans
+                           # serrage il n'y a aucune force pour le tenir.
+                           serrage=getattr(C, "SERRAGE", {}).get(
+                               nom, fi["serrage"] or 0.0),
 )
         # Pre-ouverture : la plus grande qui tienne dans LA case visee, autour
         # du vrai point de prise. Meme regle pour un objet modelise et pour un
@@ -221,11 +225,13 @@ def pose_case(case, prise):
     return np.array([p[0], p[1], p[2] - creux + prise.demi_h + JEU])
 
 
-def prendre(case, prise, vue=False, objet=None, apres_reset=None):
+def prendre(case, prise, vue=False, objet=None, apres_reset=None, pos=None):
     """Saisit l'objet de la case. `objet` est optionnel et sert uniquement a la
     mesure de banc, levee et inclinaison ; sans lui le verdict est le contact.
     `apres_reset` est un crochet de banc pour decaler l'objet, voir campagne.py."""
-    pos = pose_case(case, prise)
+    # pos fourni = point de prise mesure par la vision, voir vision.py.
+    # Absent, on le reconstruit depuis le compartiment comme avant.
+    pos = pose_case(case, prise) if pos is None else np.asarray(pos, float)
     if pos is None:
         return dict(etat="case_inconnue", case=case)
     pl = T.plan_prise(pos, asdict(prise), case=case)
@@ -239,9 +245,17 @@ def prendre(case, prise, vue=False, objet=None, apres_reset=None):
         return dict(base, etat="ik_inatteignable")
     r = T.executer(pl, vue=vue, objet=objet, apres_reset=apres_reset)
     base.update(contact=r["contact"], pts=r["pts"], touche=r["touche"])
+    for k in ("pts_tendu", "incl_tendu", "err_tendu", "pen_tendu"):
+        if k in r:
+            base[k] = r[k]
     if not r["contact"]:
         return dict(base, etat="pas_de_contact")
     if objet is not None:
+        if "levee" not in r:
+            # executer ne mesure la levee que si le corps existe. Pas de corps
+            # de ce nom dans la scene : config.CASES et la scene generee se
+            # contredisent, ce n'est pas un echec de prise.
+            return dict(base, etat="objet_absent")
         base.update(levee_mm=r["levee"] * 1000.0, incl=r["incl"])
         if r["pts"] == 0 or r["levee"] < SEUIL_LEVEE or r["incl"] > SEUIL_INCL:
             return dict(base, etat="objet_perdu")

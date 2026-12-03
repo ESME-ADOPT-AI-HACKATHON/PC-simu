@@ -14,18 +14,32 @@
     "note": ""
   },
   "gaz": {
-    "case": 2,
+    "case": 6,
     "diam": 0.03,
-    "angle": 90.0,
+    "angle": 0.0,
     "pos": [
-      0.1544,
-      -0.0863,
+      0.2544,
+      0.0177,
       0.736
     ],
     "dzg": 0.01931,
     "demi_h": 0.0353,
     "serrage": 1e-09,
     "note": "objet mou deja pince : ne pas fermer sous 30 mm"
+  },
+  "pansement_thoracique": {
+    "case": 5,
+    "diam": 0.058,
+    "angle": 90.0,
+    "pos": [
+      0.2544,
+      -0.0743,
+      0.748
+    ],
+    "dzg": 0.00731,
+    "demi_h": 0.0353,
+    "serrage": null,
+    "note": "serrer les faces de 58 mm, au-dessus des cloisons"
   },
   "rouleau": {
     "case": 8,
@@ -54,5 +68,33 @@
     "demi_h": 0.0353,
     "serrage": null,
     "note": "corps plastique pres du pivot"
+  },
+  "doliprane": {
+    "case": 7,
+    "diam": 0.042,
+    "angle": 90.0,
+    "pos": [
+      0.3509,
+      -0.1083,
+      0.7305
+    ],
+    "dzg": 0.02481,
+    "demi_h": 0.0353,
+    "serrage": null,
+    "note": "serrer les faces de 42 mm ; la bo\u00eete ne d\u00e9passe pas des cloisons"
+  },
+  "serum_phy": {
+    "case": 4,
+    "diam": 0.058,
+    "angle": 0.0,
+    "pos": [
+      0.1894,
+      0.1262,
+      0.733
+    ],
+    "dzg": 0.02231,
+    "demi_h": 0.0353,
+    "serrage": null,
+    "note": "serrer les 58 mm (4 unidoses) au milieu des corps"
   }
 }

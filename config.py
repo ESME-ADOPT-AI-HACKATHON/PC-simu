@@ -3,7 +3,7 @@
 
 PLATEAU = dict(pos=(0.20, 0.0, -0.13), hx=0.134, hy=0.195,
                rebord=0.015, cloison=0.010,
-               haut_rebord=0.030, haut_cloison=0.020, densite=600)
+               haut_rebord=0.020, haut_cloison=0.020, densite=600)
 
 # Plateau a 9 compartiments. Cotes INTERIEURES relevees par le pole vision le
 # 2 decembre 2026, en metres. Repere du releve : u lateral, 0 au bord DROIT du
@@ -11,12 +11,12 @@ PLATEAU = dict(pos=(0.20, 0.0, -0.13), hx=0.134, hy=0.195,
 # Interieur 0.390 x 0.268, bord de 15 mm, cloisons de 10 mm.
 CASES = {
     1: dict(nom="seringue",             u=(0.000, 0.058), v=(0.000, 0.185)),
-    2: dict(nom="gaz",                  u=(0.068, 0.149), v=(0.000, 0.070)),
+    2: dict(nom="libre_2",              u=(0.068, 0.149), v=(0.000, 0.070)),
     3: dict(nom="gants",                u=(0.159, 0.242), v=(0.000, 0.070)),
-    4: dict(nom="pansement_compressif", u=(0.252, 0.390), v=(0.000, 0.163)),
+    4: dict(nom="serum_phy",            u=(0.252, 0.390), v=(0.000, 0.163)),
     5: dict(nom="pansement_thoracique", u=(0.068, 0.173), v=(0.085, 0.185)),
-    6: dict(nom="aiguille_decomp",      u=(0.183, 0.242), v=(0.085, 0.185)),
-    7: dict(nom="pince_stylo",          u=(0.000, 0.173), v=(0.195, 0.268)),
+    6: dict(nom="gaz",                  u=(0.183, 0.242), v=(0.085, 0.185)),
+    7: dict(nom="doliprane",            u=(0.000, 0.173), v=(0.195, 0.268)),
     8: dict(nom="rouleau",              u=(0.183, 0.240), v=(0.195, 0.268)),
     9: dict(nom="ciseaux",              u=(0.250, 0.390), v=(0.173, 0.268)),
 }
@@ -84,7 +84,11 @@ TRAJ = dict(points=12, pas=10)
 # passe loin du pouce. Defaut PRISE["marge"].
 MARGE = {}
 
-SERRAGE = {}
+# Serrage par objet, en taux sur la course de la pince (0.08194 m sur le
+# G1-D) : 0.0122 = 1 mm, 0.0244 = 2 mm. Passe devant la fiche du pole objets.
+# gaz : la fiche dit 1e-9, la compresse etant molle en vrai ; ici elle est
+# rigide, donc sans serrage elle glisse des que le bras bouge.
+SERRAGE = {"gaz": 0.0488}
 
 # Position de l'objet par rapport au TCP, dans le repere de la main, a la descente.
 # Mesuree avec carte.py. Quand elle est definie, elle remplace MARGE pour cet objet

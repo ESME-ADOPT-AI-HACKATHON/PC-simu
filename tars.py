@@ -126,6 +126,57 @@ def ciel(side):
     return _CIEL[side]
 
 
+
+TENDRE = getattr(C, "TENDRE", dict(x=0.38, y=0.22, z=0.10, bascule=20.0,
+                                   n_haut=12, pas=60, tenue=300))
+
+
+def chemin_tendu(side, case, Rd, depart):
+    """Fin de levee -> au-dessus de la case -> ciel -> presentation.
+
+    Meme strategie que approche(), jouee a l'envers. On repasse par les deux
+    postures stables du banc, `sur_case` puis `ciel`, par interpolation
+    articulaire pure : chaque articulation va de A vers B de facon monotone,
+    donc aucune vrille et aucun passage dans le plateau. Le solveur n'est
+    lance qu'une fois le bras degage, depuis le ciel.
+
+    Aller directement de la levee a la pose de presentation faisait 81 deg sur
+    une articulation, 307 cumules, et rentrait dans le plateau de 0.3 mm sur
+    la case 9.
+
+    Rend (poses, erreur d'IK de la presentation, pire penetration des
+    segments articulaires).
+    """
+    etapes = [depart]
+    if case is not None:
+        etapes.append(sur_case(side, case))
+    etapes.append(ciel(side))
+    n = max(2, int(TENDRE.get("n_haut", 12)))
+    po, pen = [], 0.0
+    for a, b in zip(etapes, etapes[1:]):
+        p, q = _droite(side, a, b, n)
+        po += p
+        pen = max(pen, q)
+
+    # Presentation, resolue depuis le ciel et rejointe en articulaire.
+    dd = mujoco.MjData(M)
+    mujoco.mj_resetDataKeyframe(M, dd, 0)
+    for act, x in po[-1].items():
+        dd.qpos[M.jnt_qposadr[M.actuator_trnid[act, 0]]] = x
+    mujoco.mj_forward(M, dd)
+    t = mujoco.mj_name2id(M, mujoco.mjtObj.mjOBJ_BODY, "torso_link")
+    Rt, pt = dd.xmat[t].reshape(3, 3), dd.xpos[t].copy()
+    s = 1.0 if side == "left" else -1.0
+    p1 = pt + Rt @ np.array([TENDRE["x"], s * TENDRE["y"], TENDRE["z"]])
+    a = np.radians(TENDRE["bascule"])
+    ca, sa = np.cos(a), np.sin(a)
+    R = Rd @ np.array([[ca, 0.0, sa], [0.0, 1.0, 0.0], [-sa, 0.0, ca]])
+    r = ik.solve(M, dd, ik.bras(M, side), p1, Rd=R, axe=None, eviter=side)
+    cible = {ACT[j]: float(dd.qpos[M.jnt_qposadr[j]]) for j in BRAS[side]}
+    p, q = _droite(side, po[-1], cible, n)
+    return po + p, r["ep"], max(pen, q)
+
+
 def sur_case(side, case):
     """Posture haute a la verticale d'une case donnee."""
     if (side, case) not in _SURCASE:
@@ -417,16 +468,39 @@ def executer(pl, vue=False, objet=None, corps=None, apres_reset=None):
 
     tous = MAINS[side].contacts()
     pts = sum(1 for _g, quoi in tous if quoi == objet) if objet else len(tous)
+    # Releve de fin de levee AVANT la presentation : levee et incl gardent
+    # leur sens, qui est la hauteur gagnee au-dessus de la case.
+    lev = None
+    if B >= 0:
+        zb = D.xmat[B].reshape(3, 3)[:, 2]
+        lev = (float(D.xpos[B][2] - z0),
+               float(np.degrees(np.arccos(np.clip(zb[2], -1.0, 1.0)))))
+
+    # Presentation. Jouee meme pince vide : c'est un mouvement a regarder, et
+    # une prise ratee se lit dans pts_tendu, pas dans l'absence de geste.
+    tendu = {}
+    if TENDRE:
+        ch, et, pen = chemin_tendu(side, pl.get("case"), pl["Rd"], po[-1])
+        for qt in ch:
+            rampe(qt, int(TENDRE.get("pas", 60)), 0)
+        rampe(ch[-1], 10, int(TENDRE.get("tenue", 300)))
+        t2 = MAINS[side].contacts()
+        tendu = dict(err_tendu=et, pen_tendu=pen,
+                     pts_tendu=sum(1 for _g, quoi in t2 if quoi == objet))
+        if B >= 0:
+            zt = D.xmat[B].reshape(3, 3)[:, 2]
+            tendu.update(incl_tendu=float(np.degrees(
+                np.arccos(np.clip(zt[2], -1.0, 1.0)))))
+
     if mien:
         c.liberer()
         if hasattr(c, "fermer"):
             c.fermer()
     r = dict(etat="ok", side=side, fp=pl["fp"], ff=pl["ff"], err=pl["err"],
              contact=bool(tous), pts=pts, touche=sorted({c for _g, c in tous}))
-    if B >= 0:
-        z = D.xmat[B].reshape(3, 3)[:, 2]
-        r.update(objet=objet, levee=float(D.xpos[B][2] - z0),
-                 incl=float(np.degrees(np.arccos(np.clip(z[2], -1.0, 1.0)))))
+    if lev is not None:
+        r.update(objet=objet, levee=lev[0], incl=lev[1])
+    r.update(tendu)
     return r
 
 

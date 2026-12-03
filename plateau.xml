@@ -1,10 +1,10 @@
 <mujoco model="plateau">
   <body name="plateau" pos="0.2 0.0 -0.13">
     <geom name="plat_fond" type="box" size="0.1340 0.1950 0.0050" pos="0.0000 0.0000 -0.0050" rgba="0.75 0.76 0.78 1" density="600"/>
-    <geom name="plat_ar" type="box" size="0.0075 0.2100 0.0150" pos="-0.1415 0.0000 0.0150" rgba="0.75 0.76 0.78 1" density="600"/>
-    <geom name="plat_av" type="box" size="0.0075 0.2100 0.0150" pos="0.1415 0.0000 0.0150" rgba="0.75 0.76 0.78 1" density="600"/>
-    <geom name="plat_d" type="box" size="0.1340 0.0075 0.0150" pos="0.0000 -0.2025 0.0150" rgba="0.75 0.76 0.78 1" density="600"/>
-    <geom name="plat_g" type="box" size="0.1340 0.0075 0.0150" pos="0.0000 0.2025 0.0150" rgba="0.75 0.76 0.78 1" density="600"/>
+    <geom name="plat_ar" type="box" size="0.0075 0.2100 0.0100" pos="-0.1415 0.0000 0.0100" rgba="0.75 0.76 0.78 1" density="600"/>
+    <geom name="plat_av" type="box" size="0.0075 0.2100 0.0100" pos="0.1415 0.0000 0.0100" rgba="0.75 0.76 0.78 1" density="600"/>
+    <geom name="plat_d" type="box" size="0.1340 0.0075 0.0100" pos="0.0000 -0.2025 0.0100" rgba="0.75 0.76 0.78 1" density="600"/>
+    <geom name="plat_g" type="box" size="0.1340 0.0075 0.0100" pos="0.0000 0.2025 0.0100" rgba="0.75 0.76 0.78 1" density="600"/>
     <geom name="c1_av" type="box" size="0.0050 0.0290 0.0100" pos="0.0560 -0.1660 0.0100" rgba="0.65 0.66 0.68 1" density="600"/>
     <geom name="c1_g" type="box" size="0.0925 0.0050 0.0100" pos="-0.0415 -0.1320 0.0100" rgba="0.65 0.66 0.68 1" density="600"/>
     <site name="comp_1" pos="-0.0415 -0.1660 0.010" size="0.012" group="0"/>
