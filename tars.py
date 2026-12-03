@@ -25,8 +25,10 @@ SCENE = os.environ.get("SCENE", "scene_tars.xml")
 if os.environ.get("HARNAIS", "") not in ("", "0"):
     _sh = SCENE[:-4] + "_harnais.xml" if SCENE.endswith(".xml") else SCENE + "_harnais"
     if not os.path.exists(_sh):
-        sys.exit(f"HARNAIS=1 mais {_sh} est absent.\n"
-                 f"  python3 make_harnais.py")
+        # Pas sys.exit : ce module est importe par le pipeline, et un exit
+        # tuerait le processus hote avec la voix et la vision dedans.
+        raise RuntimeError(f"HARNAIS=1 mais {_sh} est absent. "
+                           f"Lancer : python3 make_harnais.py")
     SCENE = _sh
 M = mujoco.MjModel.from_xml_path(SCENE)
 D = mujoco.MjData(M)

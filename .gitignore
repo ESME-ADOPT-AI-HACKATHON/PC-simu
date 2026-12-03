@@ -32,17 +32,11 @@ fix_hanche.py
 *.v[0-9]
 *.old
 *.bak*
-__pycache__/
 SOLVEUR.md
 *.dex3
 *.mains
 *.py.*
 *.xml.*
-meshes_g1d
-*.avant_*
-objets_medicaux.xml
-g1_tars_medical.xml
-scene_medicale.xml
 meshes_g1d
 *.avant_*
 objets_medicaux.xml

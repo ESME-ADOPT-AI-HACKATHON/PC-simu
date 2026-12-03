@@ -80,7 +80,9 @@ def _pose_camera():
     mujoco.mj_forward(T.M, d)
     b = mujoco.mj_name2id(T.M, mujoco.mjtObj.mjOBJ_BODY, CAMERA)
     if b < 0:
-        sys.exit(f"corps {CAMERA} absent du modele. Corriger CAMERA dans vision.py")
+        # Pas sys.exit : importe par le pipeline, voir api.py.
+        raise RuntimeError(f"corps {CAMERA} absent du modele. "
+                           f"Corriger CAMERA dans vision.py")
     return d.xpos[b].copy(), d.xmat[b].reshape(3, 3).copy()
 
 
