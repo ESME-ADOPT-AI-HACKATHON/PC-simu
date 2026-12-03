@@ -48,3 +48,5 @@ meshes_g1d
 objets_medicaux.xml
 g1_tars_medical.xml
 scene_medicale.xml
+# scenes avec le harnais, ecrites par make_harnais.py, regenerees
+*_harnais.xml

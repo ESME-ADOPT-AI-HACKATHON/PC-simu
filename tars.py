@@ -16,6 +16,18 @@ import mujoco, mujoco.viewer, numpy as np, ik, mains, pilote_corps, config as C,
 # objets_medicaux.py avec les objets modelises :
 #   SCENE=scene_medicale.xml python3 voir_traj.py 1 --physique
 SCENE = os.environ.get("SCENE", "scene_tars.xml")
+# HARNAIS=1 ouvre la meme scene avec les deux plaques de sangle du harnais.
+# Sans lui, le plateau est simplement soude au torse, ce qui modelise un
+# plateau tenu par le bas. Les scenes _harnais sont ecrites par
+# make_harnais.py depuis scene/sangles.py du depot thomas ; on s'arrete si
+# elles manquent, parce que tourner sans les sangles donnerait un jeu
+# faussement positif.
+if os.environ.get("HARNAIS", "") not in ("", "0"):
+    _sh = SCENE[:-4] + "_harnais.xml" if SCENE.endswith(".xml") else SCENE + "_harnais"
+    if not os.path.exists(_sh):
+        sys.exit(f"HARNAIS=1 mais {_sh} est absent.\n"
+                 f"  python3 make_harnais.py")
+    SCENE = _sh
 M = mujoco.MjModel.from_xml_path(SCENE)
 D = mujoco.MjData(M)
 njn = lambda j: mujoco.mj_id2name(M, mujoco.mjtObj.mjOBJ_JOINT, j) or ""
